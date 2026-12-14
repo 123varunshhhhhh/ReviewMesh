@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/*.d.ts',
       '**/.vite/**',
+      'benchmarks/**',
       'playwright-report/**',
       'test-results/**',
     ],
