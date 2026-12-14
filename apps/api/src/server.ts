@@ -1,7 +1,16 @@
 import { Redis } from 'ioredis';
 import mongoose from 'mongoose';
-import { createLogger, loadEnv } from '@reviewmesh/shared';
+import {
+  buildReviewJobId,
+  createLogger,
+  createReviewQueue,
+  loadEnv,
+  parseBullMqConnectionOptions,
+  REVIEW_QUEUE_NAME,
+} from '@reviewmesh/shared';
 import { buildApp } from './app.js';
+import { RedisIdempotencyStore } from './services/idempotency.js';
+import { MongoWebhookPersistence } from './services/review-run-store.js';
 
 async function start(): Promise<void> {
   const env = loadEnv();
@@ -22,6 +31,12 @@ async function start(): Promise<void> {
       lastRedisWarnAt = now;
       logger.warn({ err: err.message || err.name }, 'Redis connection warning');
     }
+  });
+
+  const bullConnection = parseBullMqConnectionOptions(env.REDIS_URL);
+  const reviewQueue = createReviewQueue(bullConnection);
+  reviewQueue.on('error', (err) => {
+    logger.warn({ err: err.message || err.name }, 'BullMQ queue warning');
   });
 
   const app = buildApp({
@@ -46,12 +61,22 @@ async function start(): Promise<void> {
         return true;
       },
     },
+    webhookDeps: {
+      webhookSecret: env.GITHUB_WEBHOOK_SECRET,
+      idempotency: new RedisIdempotencyStore(redis),
+      persistence: new MongoWebhookPersistence(),
+      enqueueReviewJob: async (payload) => {
+        await reviewQueue.add(REVIEW_QUEUE_NAME, payload, {
+          jobId: buildReviewJobId(payload.repoFullName, payload.prNumber, payload.headSha),
+        });
+      },
+    },
   });
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info({ signal }, 'Shutting down API server');
     await app.close();
-    await Promise.allSettled([mongoose.disconnect(), redis.quit()]);
+    await Promise.allSettled([reviewQueue.close(), mongoose.disconnect(), redis.quit()]);
     process.exit(0);
   };
 
