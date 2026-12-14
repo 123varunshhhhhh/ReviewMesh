@@ -4,6 +4,7 @@ export * from './github/app-auth.js';
 export * from './github/diff-parser.js';
 export * from './logger/logger.js';
 export * from './queue/review-queue.js';
+export * from './types/agent.js';
 export * from './types/diff.js';
 export * from './types/finding.js';
 export * from './types/github.js';
