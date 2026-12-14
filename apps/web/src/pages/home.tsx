@@ -13,7 +13,7 @@ export function HomePage() {
       <div className="max-w-4xl mx-auto space-y-8">
         {/* Welcome header */}
         <div className="text-center space-y-4">
-          <h1 className="text-4xl font-bold tracking-tight">Welcome back, {user.name || user.login}!</h1>
+          <h1 className="text-4xl font-bold tracking-tight">Welcome back, {user.username}!</h1>
           <p className="text-lg text-neutral-600 dark:text-neutral-400">
             Where are your PRs today?
           </p>
@@ -84,18 +84,19 @@ export function HomePage() {
           Powered by Gemini and Docker sandboxed testing.
         </p>
         <div className="flex items-center justify-center gap-4 pt-4">
-          <Button size="lg" pill onClick={() => window.location.href = authAPI.loginUrl()}>
+          <Button size="lg" pill onClick={() => (window.location.href = authAPI.getGitHubAuthUrl())}>
             <Github className="mr-2 h-5 w-5" />
             Sign in with GitHub
           </Button>
-          <Button variant="outline" size="lg" pill asChild>
-            <a
-              href="https://github.com/123varunshhhhhh/ReviewMesh"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              View on GitHub
-            </a>
+          <Button
+            variant="outline"
+            size="lg"
+            pill
+            onClick={() =>
+              window.open('https://github.com/123varunshhhhhh/ReviewMesh', '_blank', 'noopener,noreferrer')
+            }
+          >
+            View on GitHub
           </Button>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import type { Severity } from '@reviewmesh/shared';
+import { useAuthStore } from './auth-store';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -14,11 +15,14 @@ class APIError extends Error {
 
 async function fetchAPI<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const url = `${API_BASE}${endpoint}`;
+  const token = useAuthStore.getState().token;
+
   const response = await fetch(url, {
     ...options,
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options?.headers,
     },
   });
@@ -33,9 +37,30 @@ async function fetchAPI<T>(endpoint: string, options?: RequestInit): Promise<T> 
 
 // Auth API
 export const authAPI = {
-  me: () => fetchAPI<{ user: GitHubUser }>('/auth/me'),
-  logout: () => fetchAPI<{ success: boolean }>('/auth/logout', { method: 'POST' }),
-  loginUrl: () => `${API_BASE}/auth/github`,
+  me: () => fetchAPI<{ user: GitHubUser }>('/auth/session'),
+  logout: () => fetchAPI<void>('/auth/logout', { method: 'POST' }),
+  githubLogin: (code: string) =>
+    fetchAPI<{ token: string; user: GitHubUser }>('/auth/github', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+  getGitHubAuthUrl: () => {
+    const clientId = import.meta.env.VITE_GITHUB_CLIENT_ID;
+    const redirectUri = import.meta.env.VITE_GITHUB_REDIRECT_URI || 'http://localhost:5173/auth/callback';
+    
+    if (!clientId) {
+      console.error('VITE_GITHUB_CLIENT_ID not set in environment');
+      return '#';
+    }
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      scope: 'read:user user:email',
+    });
+
+    return `https://github.com/login/oauth/authorize?${params.toString()}`;
+  },
 };
 
 // Repositories API
@@ -89,10 +114,11 @@ export const analyticsAPI = {
 
 // Types (extend as needed from @reviewmesh/shared)
 export interface GitHubUser {
-  id: number;
-  login: string;
-  name: string | null;
-  avatarUrl: string;
+  id: string;
+  githubId: number;
+  username: string;
+  email?: string;
+  avatarUrl?: string;
 }
 
 export interface Repository {

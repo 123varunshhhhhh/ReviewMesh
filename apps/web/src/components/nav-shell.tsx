@@ -46,16 +46,23 @@ export function NavShell({ children }: { children: React.ReactNode }) {
             {navigation.map((item) => {
               const isActive = location.pathname === item.href;
               const Icon = item.icon;
+              const requiresAuth = item.href !== '/';
+              const isDisabled = requiresAuth && !user;
+
               return (
                 <Link
                   key={item.name}
                   to={item.href}
                   className={cn(
                     'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors',
-                    isActive
+                    isDisabled && 'opacity-50 cursor-not-allowed pointer-events-none',
+                    isActive && !isDisabled
                       ? 'bg-neutral-100 dark:bg-neutral-800 text-foreground'
                       : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-foreground',
                   )}
+                  onClick={(e) => {
+                    if (isDisabled) e.preventDefault();
+                  }}
                 >
                   <Icon className="h-4 w-4" />
                   {item.name}
@@ -80,13 +87,13 @@ export function NavShell({ children }: { children: React.ReactNode }) {
               <div className="flex items-center gap-3">
                 <div className="hidden sm:flex items-center gap-3 border-l border-border dark:border-border-dark pl-3">
                   <img
-                    src={user.avatarUrl}
-                    alt={user.login}
+                    src={user.avatarUrl || `https://github.com/${user.username}.png`}
+                    alt={user.username}
                     className="h-8 w-8 rounded-full border border-border dark:border-border-dark"
                   />
                   <div className="hidden lg:block">
-                    <div className="text-sm font-medium">{user.name || user.login}</div>
-                    <div className="text-xs text-neutral-500">@{user.login}</div>
+                    <div className="text-sm font-medium">{user.username}</div>
+                    <div className="text-xs text-neutral-500">@{user.username}</div>
                   </div>
                 </div>
                 <Button variant="ghost" size="icon" onClick={handleLogout} title="Logout">
