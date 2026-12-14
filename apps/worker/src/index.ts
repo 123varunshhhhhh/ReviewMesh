@@ -1,4 +1,14 @@
-import { GeminiLLMProvider, PlannerAgent, ReviewOrchestrator } from '@reviewmesh/agents';
+import {
+  GeminiEmbeddingProvider,
+  GeminiLLMProvider,
+  MongoStyleVectorStore,
+  PerformanceAgent,
+  PlannerAgent,
+  RepoStyleRagService,
+  ReviewOrchestrator,
+  SecurityAgent,
+  StyleAgent,
+} from '@reviewmesh/agents';
 import { Worker } from 'bullmq';
 import {
   connectMongo,
@@ -16,6 +26,7 @@ import {
 import { handleExhaustedReviewJob, processReviewJob } from './queues/review-processor.js';
 import { fetchPullRequestDiff } from './services/diff-fetcher.js';
 import { MongoWorkerRunStore } from './services/run-repository.js';
+import { createPrWorkspaceSnapshot } from './services/workspace-snapshot.js';
 
 async function startWorker(): Promise<void> {
   const env = loadEnv();
@@ -41,14 +52,35 @@ async function startWorker(): Promise<void> {
       fastModel: env.GEMINI_MODEL_FAST,
       reasoningModel: env.GEMINI_MODEL_REASONING,
     });
-    const planner = new PlannerAgent({
-      llm,
+    const baseAgentOpts = {
       defaultMaxSteps: env.AGENT_MAX_STEPS,
       defaultStepTimeoutMs: env.AGENT_STEP_TIMEOUT_MS,
       defaultTokenBudget: env.RUN_TOKEN_BUDGET,
+    };
+    const planner = new PlannerAgent({ llm, ...baseAgentOpts });
+    const security = new SecurityAgent({ llm, ...baseAgentOpts });
+    const performance = new PerformanceAgent({ llm, ...baseAgentOpts });
+    const style = new StyleAgent({
+      llm,
+      ...baseAgentOpts,
+      ragService: new RepoStyleRagService({
+        embedder: new GeminiEmbeddingProvider({ apiKey: env.GEMINI_API_KEY }),
+        store: new MongoStyleVectorStore(),
+      }),
     });
-    orchestrator = new ReviewOrchestrator({ planner });
-    logger.info({ modelFast: env.GEMINI_MODEL_FAST }, 'Initialized Gemini Planner orchestrator');
+
+    orchestrator = new ReviewOrchestrator({
+      planner,
+      specialists: {
+        security,
+        performance,
+        style,
+      },
+    });
+    logger.info(
+      { modelFast: env.GEMINI_MODEL_FAST, specialists: ['security', 'performance', 'style'] },
+      'Initialized Gemini multi-agent orchestrator',
+    );
   } else {
     logger.warn(
       'GEMINI_API_KEY not configured; worker will parse diffs without running LLM Planner',
@@ -73,6 +105,17 @@ async function startWorker(): Promise<void> {
         fetchDiff: ({ installationId, owner, repo, prNumber }) => {
           const octokit = credentials.getInstallationOctokit(installationId);
           return fetchPullRequestDiff(octokit, { owner, repo, prNumber });
+        },
+        createWorkspace: ({ installationId, owner, repo, headSha, runId, diffFiles }) => {
+          const octokit = credentials.getInstallationOctokit(installationId);
+          return createPrWorkspaceSnapshot({
+            octokit,
+            owner,
+            repo,
+            headSha,
+            runId,
+            diffFiles,
+          });
         },
       });
     },

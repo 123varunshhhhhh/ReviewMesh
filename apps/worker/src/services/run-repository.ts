@@ -1,16 +1,20 @@
 import {
   type AgentStepEvent,
   AgentStepModel,
+  type Finding,
+  FindingModel,
   RepositoryModel,
   type RepositorySettings,
   type ReviewDiffSummary,
   type ReviewPlan,
   ReviewRunModel,
   type ReviewRunStatus,
+  type SeverityCounts,
 } from '@reviewmesh/shared';
 
 export interface RecordReviewCompletedInput {
   runId: string;
+  repositoryId?: string;
   traceId: string;
   status: ReviewRunStatus;
   diffSummary: ReviewDiffSummary;
@@ -18,6 +22,8 @@ export interface RecordReviewCompletedInput {
   summary: string;
   plan?: ReviewPlan;
   totalTokens?: number;
+  findings?: Finding[];
+  severityCounts?: SeverityCounts;
 }
 
 export interface WorkerRunStore {
@@ -87,6 +93,35 @@ export class MongoWorkerRunStore implements WorkerRunStore {
   }
 
   public async recordReviewCompleted(input: RecordReviewCompletedInput): Promise<void> {
+    if (input.findings && input.findings.length > 0 && input.repositoryId) {
+      await FindingModel.deleteMany({ runId: input.runId });
+      await FindingModel.insertMany(
+        input.findings.map((finding) => ({
+          runId: input.runId,
+          repositoryId: input.repositoryId,
+          traceId: input.traceId,
+          agent: finding.agent ?? 'reviewer',
+          file: finding.file,
+          line: finding.line,
+          ...(finding.endLine !== undefined ? { endLine: finding.endLine } : {}),
+          severity: finding.severity,
+          category: finding.category,
+          message: finding.message,
+          confidence: finding.confidence,
+          evidence: finding.evidence,
+          ...(finding.suggestedFix !== undefined ? { suggestedFix: finding.suggestedFix } : {}),
+          ...(finding.ruleId !== undefined ? { ruleId: finding.ruleId } : {}),
+          verified: finding.verified ?? false,
+          ...(finding.exploitTestCode !== undefined
+            ? { exploitTestCode: finding.exploitTestCode }
+            : {}),
+          ...(finding.exploitOutput !== undefined ? { exploitOutput: finding.exploitOutput } : {}),
+          postedToGitHub: false,
+          fixStatus: 'none',
+        })),
+      );
+    }
+
     await ReviewRunModel.findByIdAndUpdate(input.runId, {
       $set: {
         status: input.status,
@@ -95,6 +130,7 @@ export class MongoWorkerRunStore implements WorkerRunStore {
         durationMs: input.durationMs,
         ...(input.plan !== undefined ? { plan: input.plan } : {}),
         ...(input.totalTokens !== undefined ? { totalTokens: input.totalTokens } : {}),
+        ...(input.severityCounts !== undefined ? { severityCounts: input.severityCounts } : {}),
       },
     });
   }

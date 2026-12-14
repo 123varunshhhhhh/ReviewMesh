@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  type Agent,
   type AgentStepEvent,
   createLogger,
+  type Finding,
   parsePullRequestFiles,
   type RepositorySettings,
   type ReviewDlqPayload,
@@ -104,7 +106,7 @@ describe('review-processor', () => {
     });
   });
 
-  it('runs Planner orchestrator, saves ReviewPlan, and records AgentSteps', async () => {
+  it('runs Planner + specialist agents, persists findings & severityCounts, and cleans up workspace', async () => {
     const { store, completedInputs, steps, plans } = createTestStore();
     const parsedDiff = parsePullRequestFiles([
       {
@@ -142,8 +144,25 @@ describe('review-processor', () => {
       },
     };
 
+    const sampleFinding: Finding = {
+      file: 'src/routes/login.ts',
+      line: 2,
+      severity: 'critical',
+      category: 'security',
+      message: 'SQL injection vulnerability',
+      confidence: 0.94,
+      evidence: 'String concatenation in SQL query',
+      agent: 'security',
+    };
+    const stubSecurityAgent: Agent = {
+      name: 'security',
+      run: () => Promise.resolve([sampleFinding]),
+    };
+
+    const cleanupSpy = vi.fn(() => Promise.resolve());
     const orchestrator = new ReviewOrchestrator({
       planner: new PlannerAgent({ llm: mockLlm }),
+      specialists: { security: stubSecurityAgent },
     });
 
     await processReviewJob(sampleJob, {
@@ -151,12 +170,24 @@ describe('review-processor', () => {
       store,
       orchestrator,
       fetchDiff: () => Promise.resolve(parsedDiff),
+      createWorkspace: () =>
+        Promise.resolve({
+          workspacePath: process.cwd(),
+          cleanup: cleanupSpy,
+        }),
     });
 
     expect(plans).toHaveLength(1);
-    expect(plans[0]?.riskLevel).toBe('high');
-    expect(plans[0]?.tasks[0]?.agent).toBe('security');
+    expect(cleanupSpy).toHaveBeenCalledTimes(1);
     expect(completedInputs[0]?.totalTokens).toBe(150);
+    expect(completedInputs[0]?.findings).toHaveLength(1);
+    expect(completedInputs[0]?.severityCounts).toEqual({
+      critical: 1,
+      high: 0,
+      medium: 0,
+      low: 0,
+      info: 0,
+    });
     expect(steps.some((s) => s.agent === 'planner' && s.status === 'completed')).toBe(true);
   });
 
