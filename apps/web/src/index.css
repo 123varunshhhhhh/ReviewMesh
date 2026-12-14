@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-semibold;
+  }
+}
+
+@layer components {
+  /* Card style matching implementation plan */
+  .card {
+    @apply bg-white rounded-lg border border-border shadow-card p-6;
+  }
+
+  .card:hover {
+    @apply shadow-card-hover;
+  }
+
+  /* Pill button style */
+  .btn-pill {
+    @apply rounded-full px-6 py-2.5 text-sm font-medium transition-all;
+  }
+
+  /* Dark mode overrides */
+  .dark .card {
+    @apply bg-background-dark border-border-dark;
+  }
+}
+
+/* Custom scrollbar (Uber-style minimal) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-neutral-100;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-neutral-400 rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-neutral-500;
+}
+
+.dark ::-webkit-scrollbar-track {
+  @apply bg-neutral-800;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  @apply bg-neutral-600;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  @apply bg-neutral-500;
+}

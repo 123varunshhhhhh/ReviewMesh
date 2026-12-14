@@ -4,6 +4,7 @@ packages:
 
 allowBuilds:
   '@google/genai': false
+  '@swc/core': set this to true or false
   cpu-features: false
   esbuild: true
   msgpackr-extract: false
