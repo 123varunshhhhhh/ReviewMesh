@@ -38,6 +38,7 @@ export const FindingSchema = z.object({
   verified: z.boolean().optional(),
   exploitTestCode: z.string().optional(),
   exploitOutput: z.string().optional(),
+  diffPosition: z.number().int().positive().optional(),
 });
 
 export type Finding = z.infer<typeof FindingSchema>;
