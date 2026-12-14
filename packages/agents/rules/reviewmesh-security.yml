@@ -1,0 +1,92 @@
+rules:
+  - id: reviewmesh.js-ts.sql-injection-interpolation
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query(`...${$X}...`, ...)
+          - pattern: $DB.raw(`...${$X}...`, ...)
+          - pattern: $DB.execute(`...${$X}...`, ...)
+          - pattern: $DB.query("..." + $X, ...)
+          - pattern: $DB.raw("..." + $X, ...)
+    message: Potential SQL injection via string concatenation or template interpolation in database query.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-89
+
+  - id: reviewmesh.js-ts.unsafe-eval
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(...)
+    message: Dynamic code execution via eval() or new Function() enables code injection.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-95
+
+  - id: reviewmesh.js-ts.command-injection
+    patterns:
+      - pattern-either:
+          - pattern: exec(`...${$X}...`, ...)
+          - pattern: exec("..." + $X, ...)
+          - pattern: execSync(`...${$X}...`, ...)
+          - pattern: execSync("..." + $X, ...)
+    message: Shell command built from dynamic input via child_process exec/execSync risks command injection.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-78
+
+  - id: reviewmesh.js-ts.path-traversal
+    patterns:
+      - pattern-either:
+          - pattern: fs.readFile(path.join($BASE, $REQ.$PROP), ...)
+          - pattern: fs.readFileSync(path.join($BASE, $REQ.$PROP), ...)
+          - pattern: fs.promises.readFile(path.join($BASE, $REQ.$PROP), ...)
+    message: File path constructed from user-controlled input without workspace boundary validation.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-22
+
+  - id: reviewmesh.js-ts.hardcoded-secret
+    patterns:
+      - pattern-either:
+          - pattern: const $SECRET = "$VAL"
+          - pattern: let $SECRET = "$VAL"
+      - metavariable-regex:
+          metavariable: $SECRET
+          regex: (?i).*(secret|api_?key|password|token|private_?key).*
+      - metavariable-regex:
+          metavariable: $VAL
+          regex: .{8,}
+    message: Potential hardcoded secret or credential literal in source code.
+    languages: [typescript, javascript]
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: CWE-798
+
+  - id: reviewmesh.js-ts.weak-random-token
+    patterns:
+      - pattern: Math.random()
+    message: Math.random() is not cryptographically secure; use node:crypto randomBytes/randomUUID for tokens or secrets.
+    languages: [typescript, javascript]
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: CWE-338
+
+  - id: reviewmesh.js-ts.insecure-tls
+    patterns:
+      - pattern: '{ ..., rejectUnauthorized: false, ... }'
+    message: 'Disabling TLS certificate verification (rejectUnauthorized: false) exposes traffic to MITM attacks.'
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-295
