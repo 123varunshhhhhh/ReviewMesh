@@ -29,6 +29,7 @@ export interface OrchestrationResult {
 export interface ReviewOrchestratorOptions {
   planner: PlannerAgent;
   specialists?: Partial<Record<SpecialistAgentName, Agent>>;
+  reviewer?: Agent;
 }
 
 function mergeTestAgentFindings(
@@ -68,10 +69,12 @@ function mergeTestAgentFindings(
 export class ReviewOrchestrator {
   private readonly planner: PlannerAgent;
   private readonly specialists: Partial<Record<SpecialistAgentName, Agent>>;
+  private readonly reviewer: Agent | undefined;
 
   constructor(options: ReviewOrchestratorOptions) {
     this.planner = options.planner;
     this.specialists = options.specialists ?? {};
+    this.reviewer = options.reviewer ?? undefined;
   }
 
   public async runReview(
@@ -225,10 +228,30 @@ export class ReviewOrchestrator {
           ? 'failed'
           : 'partial';
 
+    // Stage 3: Reviewer (dedupe, filter, rank, map to diff positions)
+    let reviewedFindings = findings;
+    if (this.reviewer) {
+      log.info({ findingsIn: findings.length }, 'Running Stage 3: Reviewer');
+      try {
+        reviewedFindings = await this.reviewer.run({
+          ...execContext,
+          priorFindings: findings,
+        });
+        log.info(
+          { findingsIn: findings.length, findingsOut: reviewedFindings.length },
+          'Stage 3: Reviewer completed',
+        );
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        log.error({ err, agent: 'reviewer' }, 'Reviewer failed; using unfiltered findings');
+        failedAgents.push({ agent: 'reviewer' as SpecialistAgentName, error: message });
+      }
+    }
+
     return {
       status,
       plan,
-      findings,
+      findings: reviewedFindings,
       failedAgents,
       skippedAgents,
       tokenUsage: budgetTracker.snapshot(),

@@ -7,6 +7,7 @@ import {
   PerformanceAgent,
   PlannerAgent,
   RepoStyleRagService,
+  ReviewerAgent,
   ReviewOrchestrator,
   SecurityAgent,
   StyleAgent,
@@ -83,6 +84,11 @@ async function startWorker(): Promise<void> {
       sandboxAdapter: createDockerSandboxAdapter(sandbox),
     });
 
+    const reviewer = new ReviewerAgent({
+      minConfidence: 0.6,
+      logger: logger.child({ agent: 'reviewer' }),
+    });
+
     orchestrator = new ReviewOrchestrator({
       planner,
       specialists: {
@@ -91,6 +97,7 @@ async function startWorker(): Promise<void> {
         style,
         test,
       },
+      reviewer,
     });
     logger.info(
       {
@@ -113,6 +120,8 @@ async function startWorker(): Promise<void> {
     REVIEW_QUEUE_NAME,
     async (job) => {
       const credentials = authService ?? new GitHubAppAuthService(requireGitHubAppCredentials(env));
+      const installationOctokit = credentials.getInstallationOctokit(job.data.installationId);
+
       await processReviewJob(job.data, {
         logger,
         store,
@@ -135,6 +144,7 @@ async function startWorker(): Promise<void> {
             diffFiles,
           });
         },
+        commentPoster: { octokit: installationOctokit },
       });
     },
     {

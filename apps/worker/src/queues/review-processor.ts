@@ -1,4 +1,6 @@
 import type { ReviewOrchestrator } from '@reviewmesh/agents';
+import { CommentPoster } from '@reviewmesh/agents';
+import type { Octokit } from '@octokit/rest';
 import {
   type DiffFile,
   emptySeverityCounts,
@@ -37,6 +39,7 @@ export interface ReviewProcessorDeps {
   maxSteps?: number | undefined;
   stepTimeoutMs?: number | undefined;
   tokenBudget?: number | undefined;
+  commentPoster?: { octokit: Octokit } | undefined;
 }
 
 export interface ExhaustedJobDeps {
@@ -205,6 +208,31 @@ export async function processReviewJob(
       },
       'Completed multi-agent PR review orchestration',
     );
+
+    // Post review comments to GitHub if commentPoster is available
+    if (deps.commentPoster && orchestrationResult.findings.length > 0) {
+      try {
+        const poster = new CommentPoster({
+          octokit: deps.commentPoster.octokit,
+          owner: payload.owner,
+          repo: payload.repo,
+          pullNumber: payload.prNumber,
+          commitSha: payload.headSha,
+          logger: deps.logger,
+        });
+        await poster.postReview(orchestrationResult.findings);
+        log.info(
+          { runId: payload.runId, findingCount: orchestrationResult.findings.length },
+          'Posted review comments to GitHub PR',
+        );
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        log.error(
+          { runId: payload.runId, err: message },
+          'Failed to post review comments to GitHub (review still saved)',
+        );
+      }
+    }
 
     return parsedDiff;
   } finally {

@@ -17,3 +17,4 @@ export * from './tools/rag-indexer.js';
 export * from './tools/semgrep-runner.js';
 export * from './tools/tool-registry.js';
 export * from './github/comment-poster.js';
+export { ReviewerAgent } from './agents/reviewer-agent.js';
