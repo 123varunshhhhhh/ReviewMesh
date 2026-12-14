@@ -1,0 +1,162 @@
+[
+  {
+    "id": "sec-01",
+    "file": "snippets/01-sql-injection-concat.ts",
+    "expectedCategory": "security",
+    "expectedSeverity": "critical",
+    "vulnerableLineHint": 6,
+    "title": "SQL injection via string concatenation"
+  },
+  {
+    "id": "sec-02",
+    "file": "snippets/02-sql-injection-template.ts",
+    "expectedCategory": "security",
+    "expectedSeverity": "critical",
+    "vulnerableLineHint": 5,
+    "title": "SQL injection via template literal interpolation"
+  },
+  {
+    "id": "sec-03",
+    "file": "snippets/03-hardcoded-secret.ts",
+    "expectedCategory": "security",
+    "expectedSeverity": "high",
+    "vulnerableLineHint": 2,
+    "title": "Hardcoded JWT and AWS secret credentials"
+  },
+  {
+    "id": "sec-04",
+    "file": "snippets/04-unsafe-eval.ts",
+    "expectedCategory": "security",
+    "expectedSeverity": "critical",
+    "vulnerableLineHint": 3,
+    "title": "Arbitrary code execution via eval()"
+  },
+  {
+    "id": "sec-05",
+    "file": "snippets/05-command-injection.ts",
+    "expectedCategory": "security",
+    "expectedSeverity": "critical",
+    "vulnerableLineHint": 6,
+    "title": "OS command injection in child_process.exec"
+  },
+  {
+    "id": "sec-06",
+    "file": "snippets/06-path-traversal.ts",
+    "expectedCategory": "security",
+    "expectedSeverity": "high",
+    "vulnerableLineHint": 7,
+    "title": "Path traversal via unsanitized req.query.filename"
+  },
+  {
+    "id": "sec-07",
+    "file": "snippets/07-weak-random-token.ts",
+    "expectedCategory": "security",
+    "expectedSeverity": "medium",
+    "vulnerableLineHint": 2,
+    "title": "Weak randomness (Math.random) for password reset token"
+  },
+  {
+    "id": "sec-08",
+    "file": "snippets/08-jwt-no-verify.ts",
+    "expectedCategory": "security",
+    "expectedSeverity": "critical",
+    "vulnerableLineHint": 6,
+    "title": "Unverified jwt.decode() and disabled TLS certificate checks"
+  },
+  {
+    "id": "perf-09",
+    "file": "snippets/09-n-plus-one-db-loop.ts",
+    "expectedCategory": "performance",
+    "expectedSeverity": "high",
+    "vulnerableLineHint": 10,
+    "title": "N+1 database query inside for..of loop"
+  },
+  {
+    "id": "perf-10",
+    "file": "snippets/10-nested-loops-quadratic.ts",
+    "expectedCategory": "performance",
+    "expectedSeverity": "medium",
+    "vulnerableLineHint": 4,
+    "title": "Quadratic O(n^2) nested loops"
+  },
+  {
+    "id": "perf-11",
+    "file": "snippets/11-sync-io-in-async.ts",
+    "expectedCategory": "performance",
+    "expectedSeverity": "high",
+    "vulnerableLineHint": 4,
+    "title": "Blocking synchronous readFileSync inside async function"
+  },
+  {
+    "id": "perf-12",
+    "file": "snippets/12-unbounded-query.ts",
+    "expectedCategory": "performance",
+    "expectedSeverity": "medium",
+    "vulnerableLineHint": 4,
+    "title": "Unbounded find({}) query missing limit"
+  },
+  {
+    "id": "perf-13",
+    "file": "snippets/13-sequential-fetch-loop.ts",
+    "expectedCategory": "performance",
+    "expectedSeverity": "high",
+    "vulnerableLineHint": 4,
+    "title": "Sequential await fetch() inside loop"
+  },
+  {
+    "id": "perf-14",
+    "file": "snippets/14-interval-memory-leak.ts",
+    "expectedCategory": "performance",
+    "expectedSeverity": "medium",
+    "vulnerableLineHint": 4,
+    "title": "Uncleaned setInterval pushing into unbounded array"
+  },
+  {
+    "id": "style-15",
+    "file": "snippets/15-unused-dead-code.ts",
+    "expectedCategory": "style",
+    "expectedSeverity": "medium",
+    "vulnerableLineHint": 2,
+    "title": "Unused variable and unreachable dead code after return"
+  },
+  {
+    "id": "style-16",
+    "file": "snippets/16-var-and-loose-equality.ts",
+    "expectedCategory": "style",
+    "expectedSeverity": "medium",
+    "vulnerableLineHint": 2,
+    "title": "var declaration, loose == comparison, and console.log"
+  },
+  {
+    "id": "style-17",
+    "file": "snippets/17-inconsistent-snake-case.ts",
+    "expectedCategory": "style",
+    "expectedSeverity": "low",
+    "vulnerableLineHint": 1,
+    "title": "Inconsistent snake_case naming drifting from repo camelCase convention"
+  },
+  {
+    "id": "style-18",
+    "file": "snippets/18-empty-catch-swallow.ts",
+    "expectedCategory": "style",
+    "expectedSeverity": "medium",
+    "vulnerableLineHint": 4,
+    "title": "Empty catch block swallowing JSON parse errors"
+  },
+  {
+    "id": "style-19",
+    "file": "snippets/19-duplicate-imports-debugger.ts",
+    "expectedCategory": "style",
+    "expectedSeverity": "medium",
+    "vulnerableLineHint": 5,
+    "title": "Duplicate module imports and debugger statement"
+  },
+  {
+    "id": "style-20",
+    "file": "snippets/20-explicit-any-and-console.ts",
+    "expectedCategory": "style",
+    "expectedSeverity": "low",
+    "vulnerableLineHint": 1,
+    "title": "Explicit any types and console.log instead of repository logger"
+  }
+]
