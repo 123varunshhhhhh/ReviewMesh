@@ -1,1 +1,126 @@
-export const WORKER_BOOTSTRAPPED = true;
+import { Worker } from 'bullmq';
+import {
+  connectMongo,
+  createLogger,
+  createReviewDlq,
+  disconnectMongo,
+  GitHubAppAuthService,
+  loadEnv,
+  parseBullMqConnectionOptions,
+  requireGitHubAppCredentials,
+  REVIEW_DLQ_NAME,
+  REVIEW_QUEUE_NAME,
+  type ReviewJobPayload,
+} from '@reviewmesh/shared';
+import { handleExhaustedReviewJob, processReviewJob } from './queues/review-processor.js';
+import { fetchPullRequestDiff } from './services/diff-fetcher.js';
+import { MongoWorkerRunStore } from './services/run-repository.js';
+
+async function startWorker(): Promise<void> {
+  const env = loadEnv();
+  const logger = createLogger({ service: 'reviewmesh-worker', level: env.LOG_LEVEL });
+
+  await connectMongo(env.MONGODB_URI);
+  logger.info('Worker connected to MongoDB');
+
+  let authService: GitHubAppAuthService | undefined;
+  try {
+    authService = new GitHubAppAuthService(requireGitHubAppCredentials(env));
+  } catch (err) {
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'GitHub App credentials not configured yet; jobs requiring GitHub API will fail until .env is populated',
+    );
+  }
+
+  const connection = parseBullMqConnectionOptions(env.REDIS_URL);
+  const dlq = createReviewDlq(connection);
+  const store = new MongoWorkerRunStore();
+
+  const worker = new Worker<ReviewJobPayload>(
+    REVIEW_QUEUE_NAME,
+    async (job) => {
+      const credentials = authService ?? new GitHubAppAuthService(requireGitHubAppCredentials(env));
+      await processReviewJob(job.data, {
+        logger,
+        store,
+        fetchDiff: ({ installationId, owner, repo, prNumber }) => {
+          const octokit = credentials.getInstallationOctokit(installationId);
+          return fetchPullRequestDiff(octokit, { owner, repo, prNumber });
+        },
+      });
+    },
+    {
+      connection,
+      concurrency: 5,
+    },
+  );
+
+  worker.on('failed', (job, err) => {
+    if (!job) {
+      logger.error({ err: err.message }, 'BullMQ job failed with missing job metadata');
+      return;
+    }
+
+    const maxAttempts = job.opts.attempts ?? 1;
+    logger.warn(
+      {
+        traceId: job.data.traceId,
+        runId: job.data.runId,
+        jobId: job.id,
+        attemptsMade: job.attemptsMade,
+        maxAttempts,
+        err: err.message,
+      },
+      'Review job attempt failed',
+    );
+
+    if (job.attemptsMade >= maxAttempts) {
+      void handleExhaustedReviewJob(
+        {
+          payload: job.data,
+          jobId: job.id,
+          failedReason: err.message,
+          attemptsMade: job.attemptsMade,
+        },
+        {
+          logger,
+          store,
+          pushToDlq: async (dlqPayload) => {
+            await dlq.add(REVIEW_DLQ_NAME, dlqPayload);
+          },
+        },
+      ).catch((dlqErr: unknown) => {
+        logger.error(
+          { err: dlqErr instanceof Error ? dlqErr.message : String(dlqErr) },
+          'Failed to route exhausted job to DLQ',
+        );
+      });
+    }
+  });
+
+  worker.on('error', (err) => {
+    logger.error({ err: err.message }, 'BullMQ worker error');
+  });
+
+  const shutdown = async (signal: string): Promise<void> => {
+    logger.info({ signal }, 'Shutting down ReviewMesh worker');
+    await worker.close();
+    await Promise.allSettled([dlq.close(), disconnectMongo()]);
+    process.exit(0);
+  };
+
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+
+  logger.info({ queue: REVIEW_QUEUE_NAME }, 'ReviewMesh worker listening for PR review jobs');
+}
+
+startWorker().catch((err: unknown) => {
+  console.error('Fatal worker startup error:', err);
+  process.exit(1);
+});
