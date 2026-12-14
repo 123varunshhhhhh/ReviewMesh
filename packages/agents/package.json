@@ -17,6 +17,8 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@reviewmesh/shared": "workspace:*"
+    "@google/genai": "^1.0.0",
+    "@reviewmesh/shared": "workspace:*",
+    "zod": "^3.24.2"
   }
 }
