@@ -1,5 +1,6 @@
 import { Redis } from 'ioredis';
 import mongoose from 'mongoose';
+import { Server as SocketIOServer } from 'socket.io';
 import {
   buildReviewJobId,
   createLogger,
@@ -71,6 +72,9 @@ async function start(): Promise<void> {
         });
       },
     },
+    runDeps: {
+      reviewQueue,
+    },
   });
 
   const shutdown = async (signal: string): Promise<void> => {
@@ -87,8 +91,41 @@ async function start(): Promise<void> {
     void shutdown('SIGTERM');
   });
 
+  // Setup Socket.io BEFORE listen
+  const io = new SocketIOServer({
+    cors: {
+      origin: env.CORS_ORIGIN || 'http://localhost:5173',
+      credentials: true,
+    },
+    path: '/socket.io/',
+  });
+
+  io.on('connection', (socket) => {
+    logger.debug({ socketId: socket.id }, 'Socket.io client connected');
+
+    socket.on('subscribe:run', (runId: string) => {
+      void socket.join(`run:${runId}`);
+      logger.debug({ socketId: socket.id, runId }, 'Client subscribed to run');
+    });
+
+    socket.on('unsubscribe:run', (runId: string) => {
+      void socket.leave(`run:${runId}`);
+      logger.debug({ socketId: socket.id, runId }, 'Client unsubscribed from run');
+    });
+
+    socket.on('disconnect', () => {
+      logger.debug({ socketId: socket.id }, 'Socket.io client disconnected');
+    });
+  });
+
+  // Store io instance for emitting events from other parts of the app
+  app.decorate('io', io);
+
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
   logger.info({ port: env.PORT }, 'ReviewMesh API listening');
+
+  // Attach Socket.io to the HTTP server after Fastify starts
+  io.attach(app.server);
 
   void redis
     .connect()

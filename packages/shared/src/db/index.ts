@@ -19,3 +19,5 @@ export * from './models/review-run.model.js';
 export * from './models/agent-step.model.js';
 export * from './models/finding.model.js';
 export * from './models/style-chunk.model.js';
+export * from './models/user.model.js';
+export * from './models/session.model.js';

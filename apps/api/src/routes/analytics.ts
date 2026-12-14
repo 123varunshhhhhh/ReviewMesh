@@ -1,0 +1,245 @@
+import { ReviewRunModel, FindingModel, RepositoryModel } from '@reviewmesh/shared';
+import type { AppFastifyInstance } from '../app.js';
+
+export function registerAnalyticsRoutes(app: AppFastifyInstance): void {
+  // Get analytics summary
+  app.get('/api/analytics/summary', async (request, reply) => {
+    try {
+      const [repoCount, runStats, findingStats] = await Promise.all([
+        RepositoryModel.countDocuments(),
+        ReviewRunModel.aggregate([
+          {
+            $group: {
+              _id: null,
+              totalRuns: { $sum: 1 },
+              completedRuns: {
+                $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] },
+              },
+              failedRuns: {
+                $sum: { $cond: [{ $eq: ['$status', 'failed'] }, 1, 0] },
+              },
+              avgDuration: { $avg: '$durationMs' },
+              totalCost: { $sum: '$estimatedCostUsd' },
+            },
+          },
+        ]),
+        FindingModel.aggregate([
+          {
+            $group: {
+              _id: null,
+              totalFindings: { $sum: 1 },
+              criticalCount: {
+                $sum: { $cond: [{ $eq: ['$severity', 'critical'] }, 1, 0] },
+              },
+              highCount: {
+                $sum: { $cond: [{ $eq: ['$severity', 'high'] }, 1, 0] },
+              },
+              mediumCount: {
+                $sum: { $cond: [{ $eq: ['$severity', 'medium'] }, 1, 0] },
+              },
+              lowCount: {
+                $sum: { $cond: [{ $eq: ['$severity', 'low'] }, 1, 0] },
+              },
+              infoCount: {
+                $sum: { $cond: [{ $eq: ['$severity', 'info'] }, 1, 0] },
+              },
+              verifiedCount: {
+                $sum: { $cond: ['$verified', 1, 0] },
+              },
+              fixedCount: {
+                $sum: { $cond: [{ $eq: ['$fixStatus', 'fixed'] }, 1, 0] },
+              },
+            },
+          },
+        ]),
+      ]);
+
+      const runData = runStats[0] ?? {
+        totalRuns: 0,
+        completedRuns: 0,
+        failedRuns: 0,
+        avgDuration: 0,
+        totalCost: 0,
+      };
+
+      const findingData = findingStats[0] ?? {
+        totalFindings: 0,
+        criticalCount: 0,
+        highCount: 0,
+        mediumCount: 0,
+        lowCount: 0,
+        infoCount: 0,
+        verifiedCount: 0,
+        fixedCount: 0,
+      };
+
+      void reply.send({
+        summary: {
+          repositories: repoCount,
+          totalRuns: runData.totalRuns,
+          completedRuns: runData.completedRuns,
+          failedRuns: runData.failedRuns,
+          avgDurationMs: Math.round(runData.avgDuration ?? 0),
+          totalCostUsd: runData.totalCost,
+          totalFindings: findingData.totalFindings,
+          severityCounts: {
+            critical: findingData.criticalCount,
+            high: findingData.highCount,
+            medium: findingData.mediumCount,
+            low: findingData.lowCount,
+            info: findingData.infoCount,
+          },
+          verifiedFindings: findingData.verifiedCount,
+          fixedFindings: findingData.fixedCount,
+        },
+      });
+    } catch (error) {
+      request.log.error({ err: error }, 'Failed to get analytics summary');
+      void reply.code(500).send({ error: 'Failed to get analytics summary' });
+    }
+  });
+
+  // Get findings by severity over time
+  app.get<{
+    Querystring: {
+      days?: string;
+    };
+  }>('/api/analytics/findings-timeline', async (request, reply) => {
+    try {
+      const days = parseInt(request.query.days ?? '30', 10);
+      const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+      const timeline = await FindingModel.aggregate([
+        {
+          $match: {
+            createdAt: { $gte: startDate },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+              severity: '$severity',
+            },
+            count: { $sum: 1 },
+          },
+        },
+        {
+          $sort: { '_id.date': 1 },
+        },
+      ]);
+
+      // Transform to chart-friendly format
+      const dateMap = new Map<string, Record<string, number>>();
+      
+      for (const item of timeline) {
+        const date = item._id.date;
+        const severity = item._id.severity;
+        
+        if (!dateMap.has(date)) {
+          dateMap.set(date, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
+        }
+        
+        const counts = dateMap.get(date)!;
+        counts[severity] = item.count;
+      }
+
+      const data = Array.from(dateMap.entries()).map(([date, counts]) => ({
+        date,
+        ...counts,
+      }));
+
+      void reply.send({ timeline: data });
+    } catch (error) {
+      request.log.error({ err: error }, 'Failed to get findings timeline');
+      void reply.code(500).send({ error: 'Failed to get findings timeline' });
+    }
+  });
+
+  // Get findings by category
+  app.get('/api/analytics/findings-by-category', async (request, reply) => {
+    try {
+      const categoryStats = await FindingModel.aggregate([
+        {
+          $group: {
+            _id: '$category',
+            count: { $sum: 1 },
+            verifiedCount: {
+              $sum: { $cond: ['$verified', 1, 0] },
+            },
+          },
+        },
+        {
+          $sort: { count: -1 },
+        },
+      ]);
+
+      void reply.send({
+        categories: categoryStats.map((c) => ({
+          category: c._id,
+          count: c.count,
+          verifiedCount: c.verifiedCount,
+        })),
+      });
+    } catch (error) {
+      request.log.error({ err: error }, 'Failed to get findings by category');
+      void reply.code(500).send({ error: 'Failed to get findings by category' });
+    }
+  });
+
+  // Get top repositories by findings
+  app.get<{
+    Querystring: {
+      limit?: string;
+    };
+  }>('/api/analytics/top-repos', async (request, reply) => {
+    try {
+      const limit = Math.min(parseInt(request.query.limit ?? '10', 10), 50);
+
+      const topRepos = await FindingModel.aggregate([
+        {
+          $group: {
+            _id: '$repositoryId',
+            totalFindings: { $sum: 1 },
+            criticalCount: {
+              $sum: { $cond: [{ $eq: ['$severity', 'critical'] }, 1, 0] },
+            },
+            highCount: {
+              $sum: { $cond: [{ $eq: ['$severity', 'high'] }, 1, 0] },
+            },
+          },
+        },
+        {
+          $sort: { totalFindings: -1 },
+        },
+        {
+          $limit: limit,
+        },
+        {
+          $lookup: {
+            from: 'repositories',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'repo',
+          },
+        },
+        {
+          $unwind: '$repo',
+        },
+      ]);
+
+      void reply.send({
+        repositories: topRepos.map((r) => ({
+          id: r._id.toString(),
+          name: r.repo.fullName,
+          totalFindings: r.totalFindings,
+          criticalCount: r.criticalCount,
+          highCount: r.highCount,
+        })),
+      });
+    } catch (error) {
+      request.log.error({ err: error }, 'Failed to get top repos');
+      void reply.code(500).send({ error: 'Failed to get top repos' });
+    }
+  });
+}

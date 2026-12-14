@@ -1,9 +1,15 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Fastify, { type FastifyInstance, type RawServerDefault } from 'fastify';
+import cors from '@fastify/cors';
 import { createLogger, type Logger } from '@reviewmesh/shared';
 import { type HealthProbeDeps, registerHealthRoutes } from './routes/health.js';
 import { registerWebhookRoutes, type WebhookRouteDeps } from './routes/webhooks.js';
+import { registerAuthRoutes } from './routes/auth.js';
+import { registerRepoRoutes } from './routes/repos.js';
+import { registerRunRoutes, type RunRouteDeps } from './routes/runs.js';
+import { registerFindingRoutes } from './routes/findings.js';
+import { registerAnalyticsRoutes } from './routes/analytics.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -22,6 +28,7 @@ export interface BuildAppOptions {
   logger?: Logger | undefined;
   healthProbes: HealthProbeDeps;
   webhookDeps?: WebhookRouteDeps | undefined;
+  runDeps?: RunRouteDeps | undefined;
 }
 
 export function buildApp(options: BuildAppOptions): AppFastifyInstance {
@@ -30,6 +37,12 @@ export function buildApp(options: BuildAppOptions): AppFastifyInstance {
   const app = Fastify({
     loggerInstance: logger,
     genReqId: () => crypto.randomUUID(),
+  });
+
+  // CORS for frontend
+  void app.register(cors, {
+    origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+    credentials: true,
   });
 
   app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (request, body, done) => {
@@ -52,10 +65,20 @@ export function buildApp(options: BuildAppOptions): AppFastifyInstance {
     done();
   });
 
+  // Register routes
   registerHealthRoutes(app, options.healthProbes);
   if (options.webhookDeps) {
     registerWebhookRoutes(app, options.webhookDeps);
   }
+  
+  // API routes
+  registerAuthRoutes(app);
+  registerRepoRoutes(app);
+  if (options.runDeps) {
+    registerRunRoutes(app, options.runDeps);
+  }
+  registerFindingRoutes(app);
+  registerAnalyticsRoutes(app);
 
   return app;
 }
