@@ -12,7 +12,11 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@octokit/rest": "^21.1.1",
     "@reviewmesh/agents": "workspace:*",
-    "@reviewmesh/shared": "workspace:*"
+    "@reviewmesh/shared": "workspace:*",
+    "bullmq": "^5.41.0",
+    "ioredis": "^5.5.0",
+    "mongoose": "^8.11.0"
   }
 }

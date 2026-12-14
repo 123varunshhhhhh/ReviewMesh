@@ -44,6 +44,13 @@ export default tseslint.config(
     },
   },
   {
+    files: ['packages/shared/src/db/models/**/*.ts'],
+    rules: {
+      // Mongoose 8 declares SchemaTypeOptions as a class rather than an interface, so schema definition literals trip this rule.
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
+    },
+  },
+  {
     files: ['**/*.mjs', '**/*.cjs', '**/*.js'],
     ...tseslint.configs.disableTypeChecked,
   },
