@@ -1,4 +1,6 @@
 import {
+  createDockerSandboxAdapter,
+  DockerSandbox,
   GeminiEmbeddingProvider,
   GeminiLLMProvider,
   MongoStyleVectorStore,
@@ -8,6 +10,7 @@ import {
   ReviewOrchestrator,
   SecurityAgent,
   StyleAgent,
+  TestAgent,
 } from '@reviewmesh/agents';
 import { Worker } from 'bullmq';
 import {
@@ -69,16 +72,31 @@ async function startWorker(): Promise<void> {
       }),
     });
 
+    const sandbox = new DockerSandbox({
+      defaultTimeoutMs: env.SANDBOX_TIMEOUT_MS,
+      maxConcurrency: env.SANDBOX_MAX_CONCURRENCY,
+    });
+    const test = new TestAgent({
+      llm,
+      ...baseAgentOpts,
+      defaultMaxSteps: Math.max(env.AGENT_MAX_STEPS, 10),
+      sandboxAdapter: createDockerSandboxAdapter(sandbox),
+    });
+
     orchestrator = new ReviewOrchestrator({
       planner,
       specialists: {
         security,
         performance,
         style,
+        test,
       },
     });
     logger.info(
-      { modelFast: env.GEMINI_MODEL_FAST, specialists: ['security', 'performance', 'style'] },
+      {
+        modelFast: env.GEMINI_MODEL_FAST,
+        specialists: ['security', 'performance', 'style', 'test'],
+      },
       'Initialized Gemini multi-agent orchestrator',
     );
   } else {

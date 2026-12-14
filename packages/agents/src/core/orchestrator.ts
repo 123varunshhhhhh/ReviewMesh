@@ -7,9 +7,9 @@ import {
   type TokenUsage,
   withTraceId,
 } from '@reviewmesh/shared';
+import type { PlannerAgent } from '../agents/planner-agent.js';
 import type { AgentExecutionContext } from '../core/base-agent.js';
 import { TokenBudgetTracker } from '../llm/llm-provider.js';
-import type { PlannerAgent } from '../agents/planner-agent.js';
 
 export interface FailedSpecialistResult {
   agent: SpecialistAgentName;
@@ -29,6 +29,40 @@ export interface OrchestrationResult {
 export interface ReviewOrchestratorOptions {
   planner: PlannerAgent;
   specialists?: Partial<Record<SpecialistAgentName, Agent>>;
+}
+
+function mergeTestAgentFindings(
+  stageOneFindings: Finding[],
+  testAgentFindings: Finding[],
+): Finding[] {
+  const merged = stageOneFindings.map((f) => ({ ...f }));
+
+  for (const tf of testAgentFindings) {
+    if (tf.category === 'security' && tf.verified) {
+      const matchIndex = merged.findIndex(
+        (existing) =>
+          existing.category === 'security' &&
+          existing.file === tf.file &&
+          Math.abs(existing.line - tf.line) <= 2,
+      );
+      if (matchIndex !== -1) {
+        const current = merged[matchIndex];
+        if (current) {
+          merged[matchIndex] = {
+            ...current,
+            confidence: Math.max(current.confidence, tf.confidence),
+            verified: true,
+            ...(tf.exploitTestCode !== undefined ? { exploitTestCode: tf.exploitTestCode } : {}),
+            ...(tf.exploitOutput !== undefined ? { exploitOutput: tf.exploitOutput } : {}),
+          };
+          continue;
+        }
+      }
+    }
+    merged.push(tf);
+  }
+
+  return merged;
 }
 
 export class ReviewOrchestrator {
@@ -70,7 +104,12 @@ export class ReviewOrchestrator {
     }
 
     const enabledSet = new Set(context.settings.enabledAgents);
-    const scheduled: Array<{ agentName: SpecialistAgentName; agent: Agent; files: string[] }> = [];
+    const stageOneScheduled: Array<{
+      agentName: SpecialistAgentName;
+      agent: Agent;
+      files: string[];
+    }> = [];
+    let testTask: { agent: Agent; files: string[] } | undefined;
     const skippedAgents: SpecialistAgentName[] = [];
 
     for (const task of plan.tasks) {
@@ -94,10 +133,15 @@ export class ReviewOrchestrator {
         });
         continue;
       }
-      scheduled.push({ agentName: task.agent, agent: specialist, files: task.files });
+      if (task.agent === 'test') {
+        testTask = { agent: specialist, files: task.files };
+      } else {
+        stageOneScheduled.push({ agentName: task.agent, agent: specialist, files: task.files });
+      }
     }
 
-    if (scheduled.length === 0) {
+    const totalScheduledCount = stageOneScheduled.length + (testTask ? 1 : 0);
+    if (totalScheduledCount === 0) {
       return {
         status: 'completed',
         plan,
@@ -109,49 +153,75 @@ export class ReviewOrchestrator {
       };
     }
 
-    log.info(
-      { specialists: scheduled.map((s) => s.agentName), skippedAgents },
-      'Running planned specialist agents in parallel',
-    );
-
-    const settled = await Promise.allSettled(
-      scheduled.map(async ({ agent, files }) => {
-        const scopedContext: AgentExecutionContext = {
-          ...execContext,
-          targetFiles: files,
-        };
-        return agent.run(scopedContext);
-      }),
-    );
-
-    const findings: Finding[] = [];
+    let findings: Finding[] = [];
     const failedAgents: FailedSpecialistResult[] = [];
 
-    settled.forEach((outcome, index) => {
-      const target = scheduled[index];
-      if (!target) return;
+    // Stage 1: Execute Security, Performance, Style specialists in parallel
+    if (stageOneScheduled.length > 0) {
+      log.info(
+        { specialists: stageOneScheduled.map((s) => s.agentName), skippedAgents },
+        'Running Stage 1 specialist agents in parallel',
+      );
 
-      if (outcome.status === 'fulfilled') {
-        const tagged = outcome.value.map((finding) => ({
-          ...finding,
-          agent: finding.agent ?? target.agentName,
-        }));
-        findings.push(...tagged);
+      const settled = await Promise.allSettled(
+        stageOneScheduled.map(async ({ agent, files }) => {
+          const scopedContext: AgentExecutionContext = {
+            ...execContext,
+            targetFiles: files,
+          };
+          return agent.run(scopedContext);
+        }),
+      );
+
+      settled.forEach((outcome, index) => {
+        const target = stageOneScheduled[index];
+        if (!target) return;
+
+        if (outcome.status === 'fulfilled') {
+          const tagged = outcome.value.map((finding) => ({
+            ...finding,
+            agent: finding.agent ?? target.agentName,
+          }));
+          findings.push(...tagged);
+        } else {
+          const message =
+            outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
+          failedAgents.push({ agent: target.agentName, error: message });
+          log.warn(
+            { agent: target.agentName, err: message },
+            'Specialist agent failed; continuing with partial results',
+          );
+        }
+      });
+    }
+
+    // Stage 2: Execute TestAgent with Stage 1 security findings as priorFindings for exploit verification
+    if (testTask) {
+      log.info({ priorFindingCount: findings.length }, 'Running Stage 2 TestAgent verification');
+      const [testOutcome] = await Promise.allSettled([
+        testTask.agent.run({
+          ...execContext,
+          targetFiles: testTask.files,
+          priorFindings: findings,
+        }),
+      ]);
+
+      if (testOutcome.status === 'fulfilled') {
+        findings = mergeTestAgentFindings(findings, testOutcome.value);
       } else {
         const message =
-          outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-        failedAgents.push({ agent: target.agentName, error: message });
-        log.warn(
-          { agent: target.agentName, err: message },
-          'Specialist agent failed; continuing with partial results',
-        );
+          testOutcome.reason instanceof Error
+            ? testOutcome.reason.message
+            : String(testOutcome.reason);
+        failedAgents.push({ agent: 'test', error: message });
+        log.warn({ agent: 'test', err: message }, 'TestAgent failed; keeping Stage 1 findings');
       }
-    });
+    }
 
     const status: OrchestrationResult['status'] =
       failedAgents.length === 0
         ? 'completed'
-        : failedAgents.length === scheduled.length
+        : failedAgents.length === totalScheduledCount
           ? 'failed'
           : 'partial';
 
