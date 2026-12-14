@@ -30,6 +30,7 @@ export interface ReviewOrchestratorOptions {
   planner: PlannerAgent;
   specialists?: Partial<Record<SpecialistAgentName, Agent>>;
   reviewer?: Agent;
+  fixer?: Agent;
 }
 
 function mergeTestAgentFindings(
@@ -70,11 +71,13 @@ export class ReviewOrchestrator {
   private readonly planner: PlannerAgent;
   private readonly specialists: Partial<Record<SpecialistAgentName, Agent>>;
   private readonly reviewer: Agent | undefined;
+  private readonly fixer: Agent | undefined;
 
   constructor(options: ReviewOrchestratorOptions) {
     this.planner = options.planner;
     this.specialists = options.specialists ?? {};
     this.reviewer = options.reviewer ?? undefined;
+    this.fixer = options.fixer ?? undefined;
   }
 
   public async runReview(
@@ -248,10 +251,44 @@ export class ReviewOrchestrator {
       }
     }
 
+    // Stage 4: Fixer (automated patch generation + sandbox verification for critical verified findings)
+    let fixedFindings = reviewedFindings;
+    if (this.fixer && context.settings.autoFixEnabled) {
+      const fixableCandidates = reviewedFindings.filter(
+        (f) => f.severity === 'critical' && f.verified === true,
+      );
+      if (fixableCandidates.length > 0) {
+        log.info(
+          { fixableCandidates: fixableCandidates.length },
+          'Running Stage 4: Fixer for critical verified findings',
+        );
+        try {
+          const fixerOutput = await this.fixer.run({
+            ...execContext,
+            priorFindings: reviewedFindings,
+          });
+          // Merge fixer output (findings with suggestedFix) back into reviewedFindings
+          const fixMap = new Map(fixerOutput.map((f) => [`${f.file}:${f.line}`, f]));
+          fixedFindings = reviewedFindings.map((f) => {
+            const fixKey = `${f.file}:${f.line}`;
+            const fixed = fixMap.get(fixKey);
+            return fixed ?? f;
+          });
+          log.info({ fixesGenerated: fixerOutput.length }, 'Stage 4: Fixer completed');
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          log.error({ err, agent: 'fixer' }, 'Fixer failed; continuing with unpatched findings');
+          failedAgents.push({ agent: 'fixer' as SpecialistAgentName, error: message });
+        }
+      } else {
+        log.info('Stage 4: Fixer skipped (no critical + verified findings)');
+      }
+    }
+
     return {
       status,
       plan,
-      findings: reviewedFindings,
+      findings: fixedFindings,
       failedAgents,
       skippedAgents,
       tokenUsage: budgetTracker.snapshot(),

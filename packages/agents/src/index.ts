@@ -18,3 +18,9 @@ export * from './tools/semgrep-runner.js';
 export * from './tools/tool-registry.js';
 export * from './github/comment-poster.js';
 export { ReviewerAgent } from './agents/reviewer-agent.js';
+export {
+  FixerAgent,
+  type CreateFixPRAdapter,
+  type CreateFixPRParams,
+  type CreateFixPRResult,
+} from './agents/fixer-agent.js';

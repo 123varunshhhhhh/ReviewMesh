@@ -1,6 +1,7 @@
 import {
   createDockerSandboxAdapter,
   DockerSandbox,
+  FixerAgent,
   GeminiEmbeddingProvider,
   GeminiLLMProvider,
   MongoStyleVectorStore,
@@ -89,6 +90,15 @@ async function startWorker(): Promise<void> {
       logger: logger.child({ agent: 'reviewer' }),
     });
 
+    const fixer = new FixerAgent({
+      llm,
+      ...baseAgentOpts,
+      defaultMaxSteps: Math.max(env.AGENT_MAX_STEPS, 12), // Fixer needs more steps (3 attempts * ~4 steps each)
+      sandboxAdapter: createDockerSandboxAdapter(sandbox),
+      maxAttemptsPerFinding: 3,
+      minConfidenceThreshold: 0.9,
+    });
+
     orchestrator = new ReviewOrchestrator({
       planner,
       specialists: {
@@ -98,13 +108,14 @@ async function startWorker(): Promise<void> {
         test,
       },
       reviewer,
+      fixer,
     });
     logger.info(
       {
         modelFast: env.GEMINI_MODEL_FAST,
-        specialists: ['security', 'performance', 'style', 'test'],
+        specialists: ['security', 'performance', 'style', 'test', 'reviewer', 'fixer'],
       },
-      'Initialized Gemini multi-agent orchestrator',
+      'Initialized Gemini multi-agent orchestrator with FixerAgent',
     );
   } else {
     logger.warn(
