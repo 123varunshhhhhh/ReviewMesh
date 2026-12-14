@@ -1,3 +1,4 @@
+import { GeminiLLMProvider, PlannerAgent, ReviewOrchestrator } from '@reviewmesh/agents';
 import { Worker } from 'bullmq';
 import {
   connectMongo,
@@ -33,6 +34,27 @@ async function startWorker(): Promise<void> {
     );
   }
 
+  let orchestrator: ReviewOrchestrator | undefined;
+  if (env.GEMINI_API_KEY) {
+    const llm = new GeminiLLMProvider({
+      apiKey: env.GEMINI_API_KEY,
+      fastModel: env.GEMINI_MODEL_FAST,
+      reasoningModel: env.GEMINI_MODEL_REASONING,
+    });
+    const planner = new PlannerAgent({
+      llm,
+      defaultMaxSteps: env.AGENT_MAX_STEPS,
+      defaultStepTimeoutMs: env.AGENT_STEP_TIMEOUT_MS,
+      defaultTokenBudget: env.RUN_TOKEN_BUDGET,
+    });
+    orchestrator = new ReviewOrchestrator({ planner });
+    logger.info({ modelFast: env.GEMINI_MODEL_FAST }, 'Initialized Gemini Planner orchestrator');
+  } else {
+    logger.warn(
+      'GEMINI_API_KEY not configured; worker will parse diffs without running LLM Planner',
+    );
+  }
+
   const connection = parseBullMqConnectionOptions(env.REDIS_URL);
   const dlq = createReviewDlq(connection);
   const store = new MongoWorkerRunStore();
@@ -44,6 +66,10 @@ async function startWorker(): Promise<void> {
       await processReviewJob(job.data, {
         logger,
         store,
+        orchestrator,
+        maxSteps: env.AGENT_MAX_STEPS,
+        stepTimeoutMs: env.AGENT_STEP_TIMEOUT_MS,
+        tokenBudget: env.RUN_TOKEN_BUDGET,
         fetchDiff: ({ installationId, owner, repo, prNumber }) => {
           const octokit = credentials.getInstallationOctokit(installationId);
           return fetchPullRequestDiff(octokit, { owner, repo, prNumber });

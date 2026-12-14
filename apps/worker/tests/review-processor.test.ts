@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  type AgentStepEvent,
   createLogger,
   parsePullRequestFiles,
+  type RepositorySettings,
   type ReviewDlqPayload,
   type ReviewJobPayload,
+  type ReviewPlan,
 } from '@reviewmesh/shared';
+import { type LLMProvider, PlannerAgent, ReviewOrchestrator } from '@reviewmesh/agents';
 import { handleExhaustedReviewJob, processReviewJob } from '../src/queues/review-processor.js';
-import type { RecordDiffParsedInput, WorkerRunStore } from '../src/services/run-repository.js';
+import type { RecordReviewCompletedInput, WorkerRunStore } from '../src/services/run-repository.js';
 
 const sampleJob: ReviewJobPayload = {
   traceId: 'trace-abc-123',
@@ -26,17 +30,36 @@ const sampleJob: ReviewJobPayload = {
   prAuthor: 'octocat',
 };
 
+const defaultSettings: RepositorySettings = {
+  enabledAgents: ['security', 'performance', 'test', 'style'],
+  severityThreshold: 'low',
+  autoFixEnabled: true,
+  maxFixAttempts: 3,
+};
+
 function createTestStore() {
   const calls: string[] = [];
-  const recordedInputs: RecordDiffParsedInput[] = [];
+  const completedInputs: RecordReviewCompletedInput[] = [];
+  const steps: AgentStepEvent[] = [];
+  const plans: ReviewPlan[] = [];
+
   const store: WorkerRunStore = {
     markReviewing: vi.fn((runId: string) => {
       calls.push(`reviewing:${runId}`);
       return Promise.resolve();
     }),
-    recordDiffParsed: vi.fn((input: RecordDiffParsedInput) => {
+    getRepositorySettings: vi.fn(() => Promise.resolve(defaultSettings)),
+    recordAgentStep: vi.fn((event: AgentStepEvent) => {
+      steps.push(event);
+      return Promise.resolve();
+    }),
+    savePlan: vi.fn((_runId: string, plan: ReviewPlan) => {
+      plans.push(plan);
+      return Promise.resolve();
+    }),
+    recordReviewCompleted: vi.fn((input: RecordReviewCompletedInput) => {
       calls.push(`completed:${input.runId}:${input.diffSummary.totalFiles}`);
-      recordedInputs.push(input);
+      completedInputs.push(input);
       return Promise.resolve();
     }),
     markFailed: vi.fn((runId: string) => {
@@ -44,12 +67,12 @@ function createTestStore() {
       return Promise.resolve();
     }),
   };
-  return { store, calls, recordedInputs };
+  return { store, calls, completedInputs, steps, plans };
 }
 
 describe('review-processor', () => {
-  it('marks run reviewing, fetches and logs parsed diff, and persists diff summary', async () => {
-    const { store, calls, recordedInputs } = createTestStore();
+  it('marks run reviewing, fetches diff, and persists summary when orchestrator is omitted', async () => {
+    const { store, calls, completedInputs } = createTestStore();
     const parsedDiff = parsePullRequestFiles([
       {
         filename: 'src/app.ts',
@@ -68,16 +91,73 @@ describe('review-processor', () => {
 
     expect(result.totalFiles).toBe(1);
     expect(calls).toEqual(['reviewing:run-mongo-99', 'completed:run-mongo-99:1']);
-    expect(recordedInputs).toHaveLength(1);
-    expect(recordedInputs[0]).toMatchObject({
+    expect(completedInputs).toHaveLength(1);
+    expect(completedInputs[0]).toMatchObject({
       runId: 'run-mongo-99',
       traceId: 'trace-abc-123',
+      status: 'completed',
       diffSummary: {
         totalFiles: 1,
         totalAdditions: 1,
         totalHunks: 1,
       },
     });
+  });
+
+  it('runs Planner orchestrator, saves ReviewPlan, and records AgentSteps', async () => {
+    const { store, completedInputs, steps, plans } = createTestStore();
+    const parsedDiff = parsePullRequestFiles([
+      {
+        filename: 'src/routes/login.ts',
+        status: 'modified',
+        additions: 2,
+        deletions: 0,
+        patch:
+          '@@ -1,1 +1,3 @@\n import express from "express";\n+const sql = "SELECT * FROM users WHERE id=" + req.query.id;\n+db.query(sql);\n',
+      },
+    ]);
+
+    const mockLlm: LLMProvider = {
+      name: 'mock-gemini',
+      generateJSON: (req) => {
+        const planData: ReviewPlan = {
+          summary: 'Inspect login SQL query construction.',
+          riskLevel: 'high',
+          tasks: [
+            {
+              agent: 'security',
+              files: ['src/routes/login.ts'],
+              priority: 'high',
+              rationale: 'Potential SQL injection in query string concatenation.',
+            },
+          ],
+        };
+        return Promise.resolve({
+          data: req.schema.parse(planData),
+          rawText: JSON.stringify(planData),
+          usage: { promptTokens: 100, completionTokens: 50, totalTokens: 150 },
+          model: 'gemini-2.5-flash',
+          attempts: 1,
+        });
+      },
+    };
+
+    const orchestrator = new ReviewOrchestrator({
+      planner: new PlannerAgent({ llm: mockLlm }),
+    });
+
+    await processReviewJob(sampleJob, {
+      logger: createLogger({ service: 'worker-test', level: 'silent', pretty: false }),
+      store,
+      orchestrator,
+      fetchDiff: () => Promise.resolve(parsedDiff),
+    });
+
+    expect(plans).toHaveLength(1);
+    expect(plans[0]?.riskLevel).toBe('high');
+    expect(plans[0]?.tasks[0]?.agent).toBe('security');
+    expect(completedInputs[0]?.totalTokens).toBe(150);
+    expect(steps.some((s) => s.agent === 'planner' && s.status === 'completed')).toBe(true);
   });
 
   it('marks ReviewRun failed and routes exhausted job to DLQ', async () => {

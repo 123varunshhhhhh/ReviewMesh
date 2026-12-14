@@ -1,3 +1,4 @@
+import type { ReviewOrchestrator } from '@reviewmesh/agents';
 import {
   type Logger,
   type ParsedDiff,
@@ -18,6 +19,11 @@ export interface ReviewProcessorDeps {
     repo: string;
     prNumber: number;
   }) => Promise<ParsedDiff>;
+  orchestrator?: ReviewOrchestrator | undefined;
+  workspacePath?: string | undefined;
+  maxSteps?: number | undefined;
+  stepTimeoutMs?: number | undefined;
+  tokenBudget?: number | undefined;
 }
 
 export interface ExhaustedJobDeps {
@@ -41,7 +47,7 @@ export async function processReviewJob(
       prNumber: payload.prNumber,
       headSha: payload.headSha,
     },
-    'Starting PR diff ingestion job',
+    'Starting PR review job',
   );
 
   await deps.store.markReviewing(payload.runId);
@@ -54,8 +60,6 @@ export async function processReviewJob(
   });
 
   const diffSummary = toReviewDiffSummary(parsedDiff);
-  const durationMs = Date.now() - startedAt;
-  const summary = `Parsed ${diffSummary.totalFiles} changed files (+${diffSummary.totalAdditions}/-${diffSummary.totalDeletions}) across ${diffSummary.totalHunks} hunks.`;
 
   for (const file of parsedDiff.files) {
     log.info(
@@ -72,15 +76,96 @@ export async function processReviewJob(
     );
   }
 
-  await deps.store.recordDiffParsed({
+  await deps.store.recordAgentStep({
     runId: payload.runId,
     traceId: payload.traceId,
-    diffSummary,
-    durationMs,
-    summary,
+    agent: 'planner',
+    stepNumber: 0,
+    actionType: 'tool_call',
+    toolName: 'fetchAndParseDiff',
+    status: 'completed',
+    inputSummary: `Fetching PR #${payload.prNumber} diff`,
+    outputSummary: `Parsed ${diffSummary.totalFiles} files (+${diffSummary.totalAdditions}/-${diffSummary.totalDeletions})`,
+    tokensUsed: 0,
+    durationMs: Date.now() - startedAt,
   });
 
-  log.info({ runId: payload.runId, durationMs, summary }, 'Completed Phase 2 diff ingestion');
+  if (!deps.orchestrator) {
+    const durationMs = Date.now() - startedAt;
+    const summary = `Parsed ${diffSummary.totalFiles} changed files (+${diffSummary.totalAdditions}/-${diffSummary.totalDeletions}) across ${diffSummary.totalHunks} hunks (LLM planner skipped: GEMINI_API_KEY not configured).`;
+    await deps.store.recordReviewCompleted({
+      runId: payload.runId,
+      traceId: payload.traceId,
+      status: 'completed',
+      diffSummary,
+      durationMs,
+      summary,
+    });
+    log.info({ runId: payload.runId, durationMs, summary }, 'Completed diff ingestion');
+    return parsedDiff;
+  }
+
+  const settings = await deps.store.getRepositorySettings(payload.repositoryId);
+  const orchestrationResult = await deps.orchestrator.runReview(
+    {
+      traceId: payload.traceId,
+      runId: payload.runId,
+      repoFullName: payload.repoFullName,
+      workspacePath: deps.workspacePath ?? process.cwd(),
+      prNumber: payload.prNumber,
+      prTitle: payload.prTitle,
+      prAuthor: payload.prAuthor,
+      headSha: payload.headSha,
+      baseSha: payload.baseSha,
+      diffFiles: parsedDiff.files,
+      settings,
+      logger: deps.logger,
+      ...(deps.maxSteps !== undefined ? { maxSteps: deps.maxSteps } : {}),
+      ...(deps.stepTimeoutMs !== undefined ? { stepTimeoutMs: deps.stepTimeoutMs } : {}),
+      ...(deps.tokenBudget !== undefined ? { tokenBudget: deps.tokenBudget } : {}),
+      onStep: async (event) => {
+        await deps.store.recordAgentStep(event);
+      },
+    },
+    {
+      onPlanCreated: async (plan) => {
+        log.info(
+          {
+            runId: payload.runId,
+            prNumber: payload.prNumber,
+            riskLevel: plan.riskLevel,
+            plan,
+          },
+          'Planner generated PR review plan',
+        );
+        await deps.store.savePlan(payload.runId, plan);
+      },
+    },
+  );
+
+  const durationMs = Date.now() - startedAt;
+  await deps.store.recordReviewCompleted({
+    runId: payload.runId,
+    traceId: payload.traceId,
+    status: orchestrationResult.status,
+    diffSummary,
+    durationMs,
+    summary: orchestrationResult.plan.summary,
+    plan: orchestrationResult.plan,
+    totalTokens: orchestrationResult.tokenUsage.totalTokens,
+  });
+
+  log.info(
+    {
+      runId: payload.runId,
+      status: orchestrationResult.status,
+      durationMs,
+      totalTokens: orchestrationResult.tokenUsage.totalTokens,
+      findingCount: orchestrationResult.findings.length,
+    },
+    'Completed multi-agent PR review orchestration',
+  );
+
   return parsedDiff;
 }
 
