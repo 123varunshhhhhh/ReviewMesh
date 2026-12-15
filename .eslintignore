@@ -1,0 +1,8 @@
+node_modules
+dist
+build
+*.ps1
+*.md
+.env
+.env.*
+docker-compose.yml
