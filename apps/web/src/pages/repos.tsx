@@ -20,15 +20,16 @@ export function ReposPage() {
   const repos = data?.repositories || [];
 
   if (repos.length === 0) {
+    const appSlug = import.meta.env.VITE_GITHUB_APP_SLUG || 'reviewmesh-dev-varun';
+    const installUrl = `https://github.com/apps/${appSlug}/installations/new`;
+    
     return (
       <EmptyState
         icon={<Github className="h-16 w-16" />}
         title="No repositories found"
         description="Install the ReviewMesh GitHub App on your repositories to get started"
         actionLabel="Install GitHub App"
-        onAction={() =>
-          window.open('https://github.com/apps/reviewmesh-local/installations/new', '_blank')
-        }
+        onAction={() => window.open(installUrl, '_blank')}
       />
     );
   }
