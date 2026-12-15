@@ -3,9 +3,6 @@ import type { FastifyInstance } from 'fastify';
 import { UserModel, SessionModel } from '@reviewmesh/shared';
 import type { AppFastifyInstance } from '../app.js';
 
-const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID ?? '';
-const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET ?? '';
-const GITHUB_REDIRECT_URI = process.env.GITHUB_REDIRECT_URI ?? 'http://localhost:5173/auth/callback';
 const SESSION_EXPIRY_DAYS = 30;
 
 interface GitHubTokenResponse {
@@ -23,6 +20,14 @@ interface GitHubUser {
 }
 
 async function exchangeCodeForToken(code: string): Promise<GitHubTokenResponse> {
+  // Read env at request time (not at import time) so values are always loaded
+  const clientId = process.env.GITHUB_CLIENT_ID ?? '';
+  const clientSecret = process.env.GITHUB_CLIENT_SECRET ?? '';
+  const redirectUri = process.env.GITHUB_REDIRECT_URI ?? 'http://localhost:5173/auth/callback';
+
+  // Temporary debug line: expect idLen: 20, secretLen: 40. Remove once login works.
+  console.log('OAuth env check:', { idLen: clientId.length, secretLen: clientSecret.length });
+
   const response = await fetch('https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: {
@@ -30,18 +35,23 @@ async function exchangeCodeForToken(code: string): Promise<GitHubTokenResponse> 
       Accept: 'application/json',
     },
     body: JSON.stringify({
-      client_id: GITHUB_CLIENT_ID,
-      client_secret: GITHUB_CLIENT_SECRET,
+      client_id: clientId,
+      client_secret: clientSecret,
       code,
-      redirect_uri: GITHUB_REDIRECT_URI,
+      redirect_uri: redirectUri,
     }),
   });
 
-  if (!response.ok) {
-    throw new Error(`GitHub token exchange failed: ${response.statusText}`);
+  const data = (await response.json()) as GitHubTokenResponse & { error?: string; error_description?: string };
+
+  // GitHub returns 200 even on errors, check for error field
+  if (!response.ok || data.error) {
+    const errorMsg = data.error_description || data.error || response.statusText;
+    console.error('GitHub OAuth Error Response:', JSON.stringify(data, null, 2));
+    throw new Error(`GitHub token exchange failed: ${errorMsg}`);
   }
 
-  return (await response.json()) as GitHubTokenResponse;
+  return data;
 }
 
 async function fetchGitHubUser(accessToken: string): Promise<GitHubUser> {
