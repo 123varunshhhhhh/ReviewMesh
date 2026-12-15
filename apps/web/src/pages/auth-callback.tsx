@@ -8,8 +8,12 @@ export function AuthCallbackPage() {
   const [searchParams] = useSearchParams();
   const { setAuth } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   useEffect(() => {
+    // Prevent duplicate processing
+    if (isProcessing) return;
+
     const code = searchParams.get('code');
 
     if (!code) {
@@ -18,19 +22,29 @@ export function AuthCallbackPage() {
       return;
     }
 
+    setIsProcessing(true);
+
     // Exchange code for token
     authAPI
       .githubLogin(code)
       .then((data) => {
         setAuth(data.user, data.token);
-        navigate('/repos');
+        // Redirect to home
+        navigate('/', { replace: true });
       })
       .catch((err) => {
         console.error('Auth callback failed:', err);
-        setError('Authentication failed. Please try again.');
-        setTimeout(() => navigate('/'), 2000);
+        // Check if already authenticated
+        const token = useAuthStore.getState().token;
+        if (token) {
+          // Already logged in, just redirect
+          navigate('/', { replace: true });
+        } else {
+          setError('Authentication failed. Please try again.');
+          setTimeout(() => navigate('/'), 3000);
+        }
       });
-  }, [setAuth, navigate, searchParams]);
+  }, [searchParams, setAuth, navigate, isProcessing]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">

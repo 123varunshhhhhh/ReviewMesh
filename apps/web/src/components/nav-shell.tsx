@@ -19,9 +19,14 @@ export function NavShell({ children }: { children: React.ReactNode }) {
   const { theme, setTheme, resolvedTheme } = useTheme();
 
   const handleLogout = async () => {
-    await authAPI.logout();
-    logout();
-    window.location.href = '/';
+    try {
+      await authAPI.logout().catch(() => {
+        // Ignore logout API errors - just clear local state
+      });
+    } finally {
+      logout();
+      window.location.href = '/';
+    }
   };
 
   const toggleTheme = () => {
@@ -84,7 +89,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
 
             {/* User menu */}
             {user && (
-              <div className="flex items-center gap-3">
+              <>
                 <div className="hidden sm:flex items-center gap-3 border-l border-border dark:border-border-dark pl-3">
                   <img
                     src={user.avatarUrl || `https://github.com/${user.username}.png`}
@@ -96,10 +101,16 @@ export function NavShell({ children }: { children: React.ReactNode }) {
                     <div className="text-xs text-neutral-500">@{user.username}</div>
                   </div>
                 </div>
-                <Button variant="ghost" size="icon" onClick={handleLogout} title="Logout">
-                  <LogOut className="h-5 w-5" />
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={handleLogout}
+                  className="gap-2"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span className="hidden sm:inline">Sign Out</span>
                 </Button>
-              </div>
+              </>
             )}
           </div>
         </div>
