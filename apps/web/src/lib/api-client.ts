@@ -189,10 +189,14 @@ export interface ReviewRun {
 }
 
 export interface ReviewRunDetail extends ReviewRun {
-  pullRequest?: { title: string; url: string } | null;
+  githubReviewId?: number;
+  fixPrNumber?: number;
+  fixPrUrl?: string;
+  pullRequest?: { title: string; url: string; baseBranch: string; headBranch: string } | null;
   plan?: {
     summary: string;
     riskLevel: 'high' | 'medium' | 'low';
+    skipReason?: string;
     tasks: Array<{
       agent: string;
       files: string[];
@@ -206,6 +210,13 @@ export interface ReviewRunDetail extends ReviewRun {
     totalFiles: number;
     totalAdditions: number;
     totalDeletions: number;
+    files?: Array<{
+      filename: string;
+      status: string;
+      additions: number;
+      deletions: number;
+      hunkCount: number;
+    }>;
   };
 }
 
@@ -222,6 +233,9 @@ export interface Finding {
   confidence: number;
   evidence: string;
   suggestedFix?: string;
+  ruleId?: string;
+  postedToGitHub?: boolean;
+  fixStatus?: string;
   verified?: boolean;
   exploitOutput?: string;
   diffPosition?: number;
@@ -232,7 +246,7 @@ export interface AgentStep {
   runId: string;
   agent: string;
   stepNumber: number;
-  actionType: string;
+  actionType: 'plan' | 'tool_call' | 'llm_call' | 'verify' | 'fix' | 'aggregate';
   toolName?: string;
   status: 'running' | 'completed' | 'failed' | 'skipped';
   inputSummary?: string;

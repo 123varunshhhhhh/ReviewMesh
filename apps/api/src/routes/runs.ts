@@ -103,7 +103,7 @@ export function registerRunRoutes(app: AppFastifyInstance, deps: RunRouteDeps): 
 
       const [findings, steps] = await Promise.all([
         FindingModel.find({ runId: run._id }).sort({ severity: 1, line: 1 }).lean(),
-        AgentStepModel.find({ traceId: run.traceId }).sort({ createdAt: 1, _id: 1 }).lean(),
+        AgentStepModel.find({ runId: run._id }).sort({ createdAt: 1, _id: 1 }).lean(),
       ]);
 
       const repo = run.repositoryId as unknown as {

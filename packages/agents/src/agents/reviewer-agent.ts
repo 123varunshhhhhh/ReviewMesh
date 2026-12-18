@@ -1,4 +1,4 @@
-import type { Agent, AgentContext, Finding, DiffFile } from '@reviewmesh/shared';
+import type { Agent, AgentContext, AgentStepEvent, Finding, DiffFile } from '@reviewmesh/shared';
 import type { Logger } from '@reviewmesh/shared';
 
 export interface ReviewerAgentOptions {
@@ -20,7 +20,42 @@ export class ReviewerAgent implements Agent {
     this.logger = options?.logger;
   }
 
-  run(context: AgentContext): Promise<Finding[]> {
+  async run(context: AgentContext): Promise<Finding[]> {
+    const startedAt = Date.now();
+    const step = {
+      runId: context.runId,
+      traceId: context.traceId,
+      agent: this.name,
+      stepNumber: 1,
+      actionType: 'aggregate',
+      tokensUsed: 0,
+      inputSummary: `${context.priorFindings?.length ?? 0} candidate findings`,
+    } satisfies Omit<AgentStepEvent, 'status'>;
+
+    await context.onStep?.({ ...step, status: 'running' });
+    let ranked: Finding[];
+    try {
+      ranked = this.aggregate(context);
+    } catch (error: unknown) {
+      await context.onStep?.({
+        ...step,
+        status: 'failed',
+        durationMs: Date.now() - startedAt,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+
+    await context.onStep?.({
+      ...step,
+      status: 'completed',
+      durationMs: Date.now() - startedAt,
+      outputSummary: `${ranked.length} findings mapped to changed lines`,
+    });
+    return ranked;
+  }
+
+  private aggregate(context: AgentContext): Finding[] {
     const log = this.logger?.child({ agent: this.name, traceId: context.traceId });
     const priorFindings = context.priorFindings ?? [];
     log?.info({ totalFindings: priorFindings.length }, 'Reviewer aggregating findings');
@@ -66,7 +101,7 @@ export class ReviewerAgent implements Agent {
       'Reviewer completed aggregation',
     );
 
-    return Promise.resolve(ranked);
+    return ranked;
   }
 
   private deduplicateFindings(findings: Finding[]): Finding[] {
