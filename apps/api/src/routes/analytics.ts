@@ -11,6 +11,12 @@ interface RunStats {
   totalCost: number;
 }
 
+interface OverviewRunStats extends RunStats {
+  partialRuns: number;
+  queuedRuns: number;
+  reviewingRuns: number;
+}
+
 interface FindingStats {
   totalFindings: number;
   criticalCount: number;
@@ -27,7 +33,7 @@ export function registerAnalyticsRoutes(app: AppFastifyInstance): void {
   app.get('/api/analytics', async (request, reply) => {
     try {
       const [runStats, findingStats, findingsByAgent, timeSeriesData] = await Promise.all([
-        ReviewRunModel.aggregate<RunStats>([
+        ReviewRunModel.aggregate<OverviewRunStats>([
           {
             $group: {
               _id: null,
@@ -38,6 +44,9 @@ export function registerAnalyticsRoutes(app: AppFastifyInstance): void {
               failedRuns: {
                 $sum: { $cond: [{ $eq: ['$status', 'failed'] }, 1, 0] },
               },
+              partialRuns: { $sum: { $cond: [{ $eq: ['$status', 'partial'] }, 1, 0] } },
+              queuedRuns: { $sum: { $cond: [{ $eq: ['$status', 'queued'] }, 1, 0] } },
+              reviewingRuns: { $sum: { $cond: [{ $eq: ['$status', 'reviewing'] }, 1, 0] } },
               avgDuration: { $avg: '$durationMs' },
               avgTokens: { $avg: '$totalTokens' },
               totalCost: { $sum: '$estimatedCostUsd' },
@@ -97,11 +106,11 @@ export function registerAnalyticsRoutes(app: AppFastifyInstance): void {
               findings: {
                 $sum: {
                   $add: [
-                    '$severityCounts.critical',
-                    '$severityCounts.high',
-                    '$severityCounts.medium',
-                    '$severityCounts.low',
-                    '$severityCounts.info',
+                    { $ifNull: ['$severityCounts.critical', 0] },
+                    { $ifNull: ['$severityCounts.high', 0] },
+                    { $ifNull: ['$severityCounts.medium', 0] },
+                    { $ifNull: ['$severityCounts.low', 0] },
+                    { $ifNull: ['$severityCounts.info', 0] },
                   ],
                 },
               },
@@ -117,6 +126,9 @@ export function registerAnalyticsRoutes(app: AppFastifyInstance): void {
         totalRuns: 0,
         completedRuns: 0,
         failedRuns: 0,
+        partialRuns: 0,
+        queuedRuns: 0,
+        reviewingRuns: 0,
         avgDuration: 0,
         avgTokens: 0,
         totalCost: 0,
@@ -149,7 +161,9 @@ export function registerAnalyticsRoutes(app: AppFastifyInstance): void {
       const reviewsByStatus = {
         completed: runData.completedRuns,
         failed: runData.failedRuns,
-        other: runData.totalRuns - runData.completedRuns - runData.failedRuns,
+        partial: runData.partialRuns,
+        queued: runData.queuedRuns,
+        reviewing: runData.reviewingRuns,
       };
 
       void reply.send({
@@ -161,6 +175,7 @@ export function registerAnalyticsRoutes(app: AppFastifyInstance): void {
         findingsBySeverity,
         findingsByAgent: findingsByAgentObj,
         reviewsByStatus,
+        fixedFindings: findingData.fixedCount,
         timeSeriesData: timeSeriesData.map((item) => ({
           date: item._id,
           reviews: item.reviews,

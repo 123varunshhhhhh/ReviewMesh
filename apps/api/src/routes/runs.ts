@@ -42,6 +42,7 @@ export function registerRunRoutes(app: AppFastifyInstance, deps: RunRouteDeps): 
           .skip(offsetNum)
           .limit(limitNum)
           .populate('repositoryId', 'owner name fullName')
+          .populate<{ pullRequestId: { title: string } | null }>('pullRequestId', 'title')
           .lean(),
         ReviewRunModel.countDocuments(filter),
       ]);
@@ -66,6 +67,7 @@ export function registerRunRoutes(app: AppFastifyInstance, deps: RunRouteDeps): 
                 }
               : null,
             prNumber: r.prNumber,
+            prTitle: r.pullRequestId?.title,
             headSha: r.headSha,
             status: r.status,
             summary: r.summary,

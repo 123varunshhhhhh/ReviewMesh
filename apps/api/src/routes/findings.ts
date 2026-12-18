@@ -9,6 +9,7 @@ export function registerFindingRoutes(app: AppFastifyInstance): void {
       runId?: string;
       severity?: string;
       category?: string;
+      agent?: string;
       verified?: string;
       fixStatus?: string;
       limit?: string;
@@ -21,6 +22,7 @@ export function registerFindingRoutes(app: AppFastifyInstance): void {
         runId,
         severity,
         category,
+        agent,
         verified,
         fixStatus,
         limit = '50',
@@ -32,15 +34,26 @@ export function registerFindingRoutes(app: AppFastifyInstance): void {
       if (runId) filter.runId = runId;
       if (severity) filter.severity = severity;
       if (category) filter.category = category;
-      if (verified !== undefined) filter.verified = verified === 'true';
+      if (agent) filter.agent = agent;
+      if (verified === 'true') filter.verified = true;
+      if (verified === 'false') filter.verified = { $ne: true };
       if (fixStatus) filter.fixStatus = fixStatus;
 
-      const limitNum = Math.min(parseInt(limit, 10), 200);
-      const offsetNum = parseInt(offset, 10);
+      const limitNum = Math.min(Number(limit), 200);
+      const offsetNum = Number(offset);
+      if (
+        !Number.isSafeInteger(limitNum) ||
+        limitNum < 1 ||
+        !Number.isSafeInteger(offsetNum) ||
+        offsetNum < 0
+      ) {
+        void reply.code(400).send({ error: 'Invalid findings pagination' });
+        return;
+      }
 
       const [findings, total] = await Promise.all([
         FindingModel.find(filter)
-          .sort({ severity: 1, createdAt: -1 })
+          .sort({ createdAt: -1, _id: -1 })
           .skip(offsetNum)
           .limit(limitNum)
           .populate('repositoryId', 'owner name fullName')

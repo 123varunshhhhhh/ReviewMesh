@@ -111,6 +111,7 @@ export const findingsAPI = {
     agent?: string;
     verified?: boolean;
     limit?: number;
+    offset?: number;
   }) => {
     const query = new URLSearchParams();
     if (params?.repoId) query.set('repositoryId', params.repoId);
@@ -118,7 +119,10 @@ export const findingsAPI = {
     if (params?.agent) query.set('agent', params.agent);
     if (params?.verified !== undefined) query.set('verified', params.verified.toString());
     if (params?.limit) query.set('limit', params.limit.toString());
-    return fetchAPI<{ findings: Finding[]; total: number }>(`/findings?${query.toString()}`);
+    if (params?.offset) query.set('offset', params.offset.toString());
+    return fetchAPI<{ findings: FindingListItem[]; total: number }>(
+      `/findings?${query.toString()}`,
+    );
   },
 };
 
@@ -241,6 +245,12 @@ export interface Finding {
   diffPosition?: number;
 }
 
+export interface FindingListItem extends Omit<Finding, 'runId'> {
+  repository: NonNullable<ReviewRun['repository']> | null;
+  run: { id: string; prNumber: number; status: ReviewRun['status'] } | null;
+  createdAt: string;
+}
+
 export interface AgentStep {
   id: string;
   runId: string;
@@ -261,6 +271,7 @@ export interface AnalyticsOverview {
   totalReviews: number;
   totalFindings: number;
   verifiedFindings: number;
+  fixedFindings?: number;
   avgReviewDuration: number;
   avgTokensPerReview: number;
   findingsBySeverity: Record<Severity, number>;
