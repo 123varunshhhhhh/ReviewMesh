@@ -6,6 +6,13 @@ import {
   BaseAgent,
   type BaseAgentConfig,
 } from '../core/base-agent.js';
+import {
+  formatReviewSource,
+  isJavaScriptFamily,
+  type ReviewSource,
+  reviewSourceFromDiff,
+  supportsSpecialistSource,
+} from '../core/review-source.js';
 import type { LLMProvider } from '../llm/llm-provider.js';
 import { analyzePerformanceAst, type AstPerformanceSignal } from '../tools/ast-analyzer.js';
 import {
@@ -36,8 +43,9 @@ const PerformanceFindingsResponseSchema = z.object({
 });
 
 const PERFORMANCE_SYSTEM_PROMPT = `You are the Performance Agent in ReviewMesh, a senior backend performance engineer.
-Analyze the changed code and AST analysis signals for genuine performance, scalability, and resource-management bugs:
-- N+1 database/network queries inside loops
+Review JavaScript, TypeScript, and Python source. Analyze the changed code and any JavaScript/TypeScript AST signals for genuine performance, scalability, and resource-management bugs:
+- N+1 database/network queries inside loops and comprehensions, including helper functions called per item
+- Repeated sorting, materializing rows before pagination, and repeated scans of growing lists
 - Nested loops (O(n^2)+) on dynamic datasets
 - Blocking synchronous I/O (readFileSync, execSync, pbkdf2Sync) on async request paths
 - Unbounded queries missing pagination/limits or missing database indexes
@@ -48,7 +56,7 @@ Return strict JSON:
 {
   "findings": [
     {
-      "file": "exact/file/path.ts",
+      "file": "exact/file/path.py",
       "line": 15,
       "severity": "critical" | "high" | "medium" | "low" | "info",
       "message": "Concise performance issue summary",
@@ -94,11 +102,17 @@ export class PerformanceAgent extends BaseAgent {
     helpers: AgentExecutionHelpers,
     context: AgentExecutionContext,
   ): Promise<Finding[]> {
-    const targetFiles = (
+    const assignedFiles =
       context.targetFiles && context.targetFiles.length > 0
         ? context.targetFiles
-        : context.diffFiles.map((f) => f.filename)
-    ).filter((file) => /\.(?:ts|tsx|js|jsx|mjs|cjs)$/i.test(file));
+        : context.diffFiles.map((f) => f.filename);
+    const targetFiles = assignedFiles.filter(supportsSpecialistSource);
+    const unsupportedFiles = assignedFiles.filter((file) => !supportsSpecialistSource(file));
+    if (unsupportedFiles.length > 0) {
+      await helpers.skipStep(
+        `Unsupported language in ${unsupportedFiles.length} assigned file(s): ${unsupportedFiles.join(', ')}`,
+      );
+    }
 
     if (targetFiles.length === 0) {
       return [];
@@ -110,14 +124,14 @@ export class PerformanceAgent extends BaseAgent {
       traceId: context.traceId,
     };
 
-    const fileContents = await helpers.runStep<Array<{ file: string; content: string }>>(
+    const fileContents = await helpers.runStep<ReviewSource[]>(
       {
         actionType: 'tool_call',
         toolName: 'readFile',
-        inputSummary: `Reading ${targetFiles.length} code files for AST analysis`,
+        inputSummary: `Reading ${targetFiles.length} code files for performance analysis`,
       },
       async () => {
-        const loaded: Array<{ file: string; content: string }> = [];
+        const loaded: ReviewSource[] = [];
         for (const file of targetFiles.slice(0, 12)) {
           try {
             const read = await this.toolRegistry.invoke<ReadFileOutput>(
@@ -127,10 +141,10 @@ export class PerformanceAgent extends BaseAgent {
             );
             loaded.push({ file, content: read.content });
           } catch {
-            const diffMatch = context.diffFiles.find((d) => d.filename === file);
-            if (diffMatch?.patch) {
-              loaded.push({ file, content: diffMatch.patch });
-            }
+            const fallback = reviewSourceFromDiff(
+              context.diffFiles.find((diff) => diff.filename === file),
+            );
+            if (fallback) loaded.push(fallback);
           }
         }
         return {
@@ -144,20 +158,25 @@ export class PerformanceAgent extends BaseAgent {
       return [];
     }
 
-    const astSignals = await helpers.runStep<AstPerformanceSignal[]>(
-      {
-        actionType: 'tool_call',
-        toolName: 'astAnalyzer',
-        inputSummary: `Parsing TypeScript/JS AST across ${fileContents.length} files`,
-      },
-      () => {
-        const signals = analyzePerformanceAst(fileContents);
-        return Promise.resolve({
-          output: signals,
-          outputSummary: `AST analysis found ${signals.length} performance signals`,
-        });
-      },
+    const astFiles = fileContents.filter(
+      (source) => !source.fromDiff && isJavaScriptFamily(source.file),
     );
+    const astSignals = astFiles.length
+      ? await helpers.runStep<AstPerformanceSignal[]>(
+          {
+            actionType: 'tool_call',
+            toolName: 'astAnalyzer',
+            inputSummary: `Parsing TypeScript/JS AST across ${astFiles.length} files`,
+          },
+          () => {
+            const signals = analyzePerformanceAst(astFiles);
+            return Promise.resolve({
+              output: signals,
+              outputSummary: `AST analysis found ${signals.length} performance signals`,
+            });
+          },
+        )
+      : [];
 
     const userPrompt = this.buildPrompt(context, fileContents, astSignals);
 
@@ -211,17 +230,12 @@ export class PerformanceAgent extends BaseAgent {
 
   private buildPrompt(
     context: AgentExecutionContext,
-    files: Array<{ file: string; content: string }>,
+    files: ReviewSource[],
     signals: AstPerformanceSignal[],
   ): string {
     const numberedFiles = files
       .map((f) => {
-        const numbered = f.content
-          .replace(/\r\n/g, '\n')
-          .split('\n')
-          .slice(0, 220)
-          .map((line, i) => `${i + 1}: ${line}`)
-          .join('\n');
+        const numbered = formatReviewSource(f, 220);
         return `### File: ${f.file}\n\`\`\`\n${numbered}\n\`\`\``;
       })
       .join('\n\n');

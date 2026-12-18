@@ -2,7 +2,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createLogger, type Finding, parsePullRequestFiles } from '@reviewmesh/shared';
+import {
+  type AgentStepEvent,
+  createLogger,
+  type Finding,
+  parsePullRequestFiles,
+} from '@reviewmesh/shared';
 import { PerformanceAgent } from '../src/agents/performance-agent.js';
 import { SecurityAgent } from '../src/agents/security-agent.js';
 import { StyleAgent } from '../src/agents/style-agent.js';
@@ -299,5 +304,106 @@ describe('StyleAgent, controlled ESLint & RAG indexer', () => {
     expect(promptSawExemplar).toBe(true);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.category).toBe('style');
+  });
+});
+
+describe.each([
+  { Agent: PerformanceAgent, category: 'performance', jsTool: 'astAnalyzer' },
+  { Agent: StyleAgent, category: 'style', jsTool: 'runESLint' },
+])('$category language coverage', ({ Agent, category, jsTool }) => {
+  it('reviews Python from a numbered diff when the source snapshot is unavailable', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rm-python-specialist-'));
+    tempDirs.push(dir);
+    const file = 'app/tasks.py';
+    const steps: AgentStepEvent[] = [];
+    const agent = new Agent({
+      llm: createSpyLlm((prompt) => {
+        expect(prompt).toContain('42:     rows.sort()');
+        return {
+          findings: [
+            {
+              file,
+              line: 42,
+              severity: 'medium',
+              message: 'Repeated sorting inside the loop',
+              confidence: 0.9,
+              evidence: 'rows.sort()',
+            },
+          ],
+        };
+      }),
+    });
+    const { files } = parsePullRequestFiles([
+      {
+        filename: file,
+        status: 'modified',
+        additions: 1,
+        deletions: 0,
+        patch: '@@ -41,1 +41,2 @@\n for row in rows:\n+    rows.sort()\n',
+      },
+    ]);
+    const result = await agent.run({
+      runId: 'python-run',
+      traceId: 'python-trace',
+      repoFullName: 'example/demo',
+      workspacePath: dir,
+      prNumber: 1,
+      headSha: 'head',
+      baseSha: 'base',
+      diffFiles: files,
+      targetFiles: [file],
+      settings: {
+        enabledAgents: [],
+        severityThreshold: 'low',
+        autoFixEnabled: false,
+        maxFixAttempts: 1,
+      },
+      logger: createLogger({ service: 'python-specialist-test', level: 'silent', pretty: false }),
+      onStep: (step) => {
+        steps.push(step);
+      },
+    });
+    expect(result).toMatchObject([{ agent: category, category, file, line: 42 }]);
+    expect(steps.map((step) => step.toolName)).not.toContain(jsTool);
+    expect(steps.map((step) => step.toolName)).not.toContain('ragIndexer');
+  });
+
+  it('records an unsupported-language skip without calling the model', async () => {
+    const steps: AgentStepEvent[] = [];
+    const agent = new Agent({
+      llm: createSpyLlm(() => {
+        throw new Error('Unsupported files must not reach the model');
+      }),
+    });
+    const result = await agent.run({
+      runId: 'skip-run',
+      traceId: 'skip-trace',
+      repoFullName: 'example/demo',
+      workspacePath: process.cwd(),
+      prNumber: 1,
+      headSha: 'head',
+      baseSha: 'base',
+      diffFiles: [],
+      targetFiles: ['report.csv'],
+      settings: {
+        enabledAgents: [],
+        severityThreshold: 'low',
+        autoFixEnabled: false,
+        maxFixAttempts: 1,
+      },
+      logger: createLogger({
+        service: 'unsupported-specialist-test',
+        level: 'silent',
+        pretty: false,
+      }),
+      onStep: (step) => {
+        steps.push(step);
+      },
+    });
+    expect(result).toEqual([]);
+    expect(steps).toMatchObject([
+      { agent: category, status: 'skipped', stepNumber: 1, tokensUsed: 0 },
+    ]);
+    expect(steps[0]?.outputSummary).toContain('Unsupported language');
   });
 });

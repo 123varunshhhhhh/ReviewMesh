@@ -136,6 +136,11 @@ export function ReviewActivity({ run }: { run: ReviewRunDetail }) {
                   <span className="mt-2 block font-mono text-xs">
                     {state} · {steps.length}
                   </span>
+                  {state === 'Skipped' && (
+                    <span className="mt-1 block break-words text-xs opacity-80">
+                      {steps.find((step) => step.status === 'skipped')?.outputSummary}
+                    </span>
+                  )}
                 </button>
               </li>
             );

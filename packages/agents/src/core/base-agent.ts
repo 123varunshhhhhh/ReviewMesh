@@ -59,6 +59,7 @@ export interface StepResult<T> {
 
 export interface AgentExecutionHelpers {
   readonly budget: TokenBudgetTracker;
+  skipStep(reason: string): Promise<void>;
   runStep<T>(meta: StepMetadata, fn: () => Promise<StepResult<T>>): Promise<T>;
 }
 
@@ -125,6 +126,20 @@ export abstract class BaseAgent implements Agent {
 
     const helpers: AgentExecutionHelpers = {
       budget,
+      skipStep: async (reason: string): Promise<void> => {
+        stepCounter += 1;
+        if (stepCounter > maxSteps) throw new AgentStepLimitError(this.name, maxSteps);
+        await emitStep({
+          runId: context.runId,
+          traceId: context.traceId,
+          agent: this.name,
+          stepNumber: stepCounter,
+          actionType: 'plan',
+          status: 'skipped',
+          outputSummary: reason,
+          tokensUsed: 0,
+        });
+      },
       runStep: async <T>(meta: StepMetadata, fn: () => Promise<StepResult<T>>): Promise<T> => {
         stepCounter += 1;
         if (stepCounter > maxSteps) {

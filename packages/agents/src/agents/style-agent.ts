@@ -6,6 +6,13 @@ import {
   BaseAgent,
   type BaseAgentConfig,
 } from '../core/base-agent.js';
+import {
+  formatReviewSource,
+  isJavaScriptFamily,
+  type ReviewSource,
+  reviewSourceFromDiff,
+  supportsSpecialistSource,
+} from '../core/review-source.js';
 import type { LLMProvider } from '../llm/llm-provider.js';
 import { runControlledESLint } from '../tools/eslint-runner.js';
 import { RepoStyleRagService, type SimilarStyleMatch } from '../tools/rag-indexer.js';
@@ -41,16 +48,18 @@ const StyleFindingsResponseSchema = z.object({
 });
 
 const STYLE_SYSTEM_PROMPT = `You are the Style & Conventions Agent in ReviewMesh, a staff engineer guarding codebase readability and consistency.
-Compare the changed PR files against:
+Review JavaScript, TypeScript, and Python. For JavaScript and TypeScript, use these signals when available:
 1) ESLint static diagnostics (unused variables, dead/unreachable code, var vs const/let, loose == equality, console.log vs structured logger, camelCase violations)
 2) Existing repository style exemplars retrieved via RAG (compare naming conventions, error-handling patterns, logging style, and structural idioms).
+
+For Python, use source and diff context to identify concrete readability and maintainability regressions, such as duplicate SQL projections, inconsistent validation conventions, or responsibilities crossing API and service boundaries. Do not invent lint signals or repo conventions.
 
 Only report actionable convention, dead-code, or maintainability issues with accurate line numbers, clear evidence, and calibrated confidence (0.0-1.0).
 Return strict JSON:
 {
   "findings": [
     {
-      "file": "exact/file/path.ts",
+      "file": "exact/file/path.py",
       "line": 8,
       "severity": "medium" | "low" | "info" | "high" | "critical",
       "message": "Clear style/convention/dead-code issue",
@@ -101,11 +110,17 @@ export class StyleAgent extends BaseAgent {
     helpers: AgentExecutionHelpers,
     context: AgentExecutionContext,
   ): Promise<Finding[]> {
-    const targetFiles = (
+    const assignedFiles =
       context.targetFiles && context.targetFiles.length > 0
         ? context.targetFiles
-        : context.diffFiles.map((f) => f.filename)
-    ).filter((file) => /\.(?:ts|tsx|js|jsx|mjs|cjs)$/i.test(file));
+        : context.diffFiles.map((f) => f.filename);
+    const targetFiles = assignedFiles.filter(supportsSpecialistSource);
+    const unsupportedFiles = assignedFiles.filter((file) => !supportsSpecialistSource(file));
+    if (unsupportedFiles.length > 0) {
+      await helpers.skipStep(
+        `Unsupported language in ${unsupportedFiles.length} assigned file(s): ${unsupportedFiles.join(', ')}`,
+      );
+    }
 
     if (targetFiles.length === 0) {
       return [];
@@ -117,14 +132,14 @@ export class StyleAgent extends BaseAgent {
       traceId: context.traceId,
     };
 
-    const fileContents = await helpers.runStep<Array<{ file: string; content: string }>>(
+    const fileContents = await helpers.runStep<ReviewSource[]>(
       {
         actionType: 'tool_call',
         toolName: 'readFile',
         inputSummary: `Reading ${targetFiles.length} files for style & RAG analysis`,
       },
       async () => {
-        const loaded: Array<{ file: string; content: string }> = [];
+        const loaded: ReviewSource[] = [];
         for (const file of targetFiles.slice(0, 12)) {
           try {
             const read = await this.toolRegistry.invoke<ReadFileOutput>(
@@ -134,10 +149,10 @@ export class StyleAgent extends BaseAgent {
             );
             loaded.push({ file, content: read.content });
           } catch {
-            const diffMatch = context.diffFiles.find((d) => d.filename === file);
-            if (diffMatch?.patch) {
-              loaded.push({ file, content: diffMatch.patch });
-            }
+            const fallback = reviewSourceFromDiff(
+              context.diffFiles.find((diff) => diff.filename === file),
+            );
+            if (fallback) loaded.push(fallback);
           }
         }
         return {
@@ -151,63 +166,71 @@ export class StyleAgent extends BaseAgent {
       return [];
     }
 
-    const eslintOutput = await helpers.runStep<RunESLintOutput>(
-      {
-        actionType: 'tool_call',
-        toolName: 'runESLint',
-        inputSummary: `Running controlled ESLint checks on ${targetFiles.length} files`,
-      },
-      async () => {
-        const res = await this.toolRegistry.invoke<RunESLintOutput>(
-          'runESLint',
-          { files: targetFiles },
-          toolCtx,
-        );
-        return {
-          output: res,
-          outputSummary: `ESLint reported ${res.messages.length} diagnostics`,
-        };
-      },
-    );
+    const jsFiles = fileContents.filter((source) => isJavaScriptFamily(source.file));
+    const lintFiles = jsFiles.filter((source) => !source.fromDiff).map((source) => source.file);
+    const eslintMessages = lintFiles.length
+      ? (
+          await helpers.runStep<RunESLintOutput>(
+            {
+              actionType: 'tool_call',
+              toolName: 'runESLint',
+              inputSummary: `Running controlled ESLint checks on ${lintFiles.length} files`,
+            },
+            async () => {
+              const res = await this.toolRegistry.invoke<RunESLintOutput>(
+                'runESLint',
+                { files: lintFiles },
+                toolCtx,
+              );
+              return {
+                output: res,
+                outputSummary: `ESLint reported ${res.messages.length} diagnostics`,
+              };
+            },
+          )
+        ).messages
+      : [];
 
-    const ragExemplars = await helpers.runStep<SimilarStyleMatch[]>(
-      {
-        actionType: 'tool_call',
-        toolName: 'ragIndexer',
-        inputSummary: `Retrieving repo convention exemplars via RAG`,
-      },
-      async () => {
-        const excludeSet = new Set(targetFiles.map((f) => f.replaceAll('\\', '/')));
-        await this.ragService.indexWorkspace({
-          repositoryId: context.repoFullName,
-          commitSha: context.baseSha,
-          workspacePath: context.workspacePath,
-          excludeRelativeFiles: excludeSet,
-          ...(this.baselineDirs !== undefined ? { baselineDirs: this.baselineDirs } : {}),
-          maxChunks: 60,
-        });
+    const ragExemplars = jsFiles.length
+      ? await helpers.runStep<SimilarStyleMatch[]>(
+          {
+            actionType: 'tool_call',
+            toolName: 'ragIndexer',
+            inputSummary: `Retrieving repo convention exemplars via RAG`,
+          },
+          async () => {
+            const excludeSet = new Set(targetFiles.map((f) => f.replaceAll('\\', '/')));
+            await this.ragService.indexWorkspace({
+              repositoryId: context.repoFullName,
+              commitSha: context.baseSha,
+              workspacePath: context.workspacePath,
+              excludeRelativeFiles: excludeSet,
+              ...(this.baselineDirs !== undefined ? { baselineDirs: this.baselineDirs } : {}),
+              maxChunks: 60,
+            });
 
-        const combinedQuery = fileContents.map((f) => f.content.slice(0, 600)).join('\n');
-        const matches = await this.ragService.queryConventions({
-          repositoryId: context.repoFullName,
-          queryCode: combinedQuery,
-          topK: 3,
-        });
+            const combinedQuery = jsFiles.map((f) => f.content.slice(0, 600)).join('\n');
+            const matches = await this.ragService.queryConventions({
+              repositoryId: context.repoFullName,
+              queryCode: combinedQuery,
+              topK: 3,
+            });
 
-        return {
-          output: matches,
-          outputSummary: `Retrieved ${matches.length} repo convention exemplars`,
-        };
-      },
-    );
+            return {
+              output: matches,
+              outputSummary: `Retrieved ${matches.length} repo convention exemplars`,
+            };
+          },
+        )
+      : [];
 
-    const userPrompt = this.buildPrompt(context, fileContents, eslintOutput.messages, ragExemplars);
+    const userPrompt = this.buildPrompt(context, fileContents, eslintMessages, ragExemplars);
 
     return helpers.runStep<Finding[]>(
       {
         actionType: 'llm_call',
         toolName: this.llm.name,
-        inputSummary: `Comparing ${eslintOutput.messages.length} ESLint diagnostics against ${ragExemplars.length} RAG exemplars`,
+        inputSummary: `Comparing ${eslintMessages.length} ESLint diagnostics against ${ragExemplars.length} RAG exemplars`,
         retryable: true,
         maxRetries: 2,
         requiresTokenBudget: true,
@@ -253,18 +276,13 @@ export class StyleAgent extends BaseAgent {
 
   private buildPrompt(
     context: AgentExecutionContext,
-    files: Array<{ file: string; content: string }>,
+    files: ReviewSource[],
     eslintMessages: ESLintRawMessage[],
     exemplars: SimilarStyleMatch[],
   ): string {
     const numberedFiles = files
       .map((f) => {
-        const numbered = f.content
-          .replace(/\r\n/g, '\n')
-          .split('\n')
-          .slice(0, 180)
-          .map((line, i) => `${i + 1}: ${line}`)
-          .join('\n');
+        const numbered = formatReviewSource(f, 180);
         return `### File: ${f.file}\n\`\`\`\n${numbered}\n\`\`\``;
       })
       .join('\n\n');
@@ -286,7 +304,7 @@ export class StyleAgent extends BaseAgent {
       'ESLint static diagnostics:',
       JSON.stringify(eslintMessages, null, 2),
       '',
-      'Existing repository style exemplars (RAG):',
+      'Existing JavaScript/TypeScript repository style exemplars (RAG):',
       exemplarsText,
       '',
       'Target PR files (1-indexed lines):',
