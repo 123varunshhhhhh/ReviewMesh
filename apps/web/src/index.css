@@ -699,3 +699,67 @@ a.desk-metric .desk-metric-label {
   font-size: 0.8rem;
   line-height: 1.65;
 }
+
+.review-scorecard {
+  display: grid;
+  gap: 12px;
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--desk-mid);
+  color: var(--mesh-ink);
+}
+.review-scorecard-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.review-scorecard-main h3,
+.review-scorecard-agents,
+.review-scorecard-legend {
+  color: var(--desk-muted);
+  font-size: 0.8rem;
+}
+.review-scorecard-count strong {
+  font-size: 2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em;
+}
+.review-scorecard-count span {
+  font-size: 0.875rem;
+}
+.review-step-track {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+  background: var(--desk-line);
+}
+.review-scorecard-legend {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+}
+.review-scorecard-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.review-scorecard-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+[data-step-status='completed'] {
+  background: #318875;
+}
+[data-step-status='running'] {
+  background: #b87825;
+}
+[data-step-status='failed'] {
+  background: #c4574f;
+}
+[data-step-status='skipped'] {
+  background: #748197;
+}

@@ -4,6 +4,31 @@ import { type AgentStep, type ReviewRunDetail } from '@/lib/api-client';
 import { cn, formatDuration, formatNumber } from '@/lib/utils';
 import { Badge } from './ui/badge';
 
+const stepStates = [
+  { status: 'completed', label: 'Completed' },
+  { status: 'running', label: 'Running' },
+  { status: 'failed', label: 'Failed' },
+  { status: 'skipped', label: 'Skipped' },
+] as const;
+
+function stepCounts(steps: readonly AgentStep[]) {
+  return stepStates.map(({ status, label }) => ({
+    status,
+    label,
+    count: steps.filter((step) => step.status === status).length,
+  }));
+}
+
+function StepMeter({ counts }: { counts: ReturnType<typeof stepCounts> }) {
+  return (
+    <span className="desk-track review-step-track" aria-hidden="true">
+      {counts.map(({ status, count }) =>
+        count > 0 ? <span key={status} data-step-status={status} style={{ flex: count }} /> : null,
+      )}
+    </span>
+  );
+}
+
 const agents = [
   ['planner', 'Planner', 'Decides which files and specialists the review needs.'],
   ['security', 'Security', 'Looks for security risks in the changed code.'],
@@ -79,6 +104,9 @@ export function ReviewActivity({ run }: { run: ReviewRunDetail }) {
   const [selected, setSelected] = useState<string | null>(null);
   const live = run.status === 'queued' || run.status === 'reviewing';
   const visible = selected ? run.steps.filter((step) => step.agent === selected) : run.steps;
+  const counts = stepCounts(run.steps);
+  const completed = counts.find(({ status }) => status === 'completed')?.count ?? 0;
+  const recordedAgents = new Set(run.steps.map((step) => step.agent)).size;
   return (
     <section
       id="activity"
@@ -98,9 +126,37 @@ export function ReviewActivity({ run }: { run: ReviewRunDetail }) {
         </p>
       </header>
       <div className="space-y-5 p-5 sm:p-7">
+        <section className="review-scorecard" aria-label="Review execution scorecard">
+          <div className="review-scorecard-main">
+            <div>
+              <h3>Recorded steps</h3>
+              <p className="review-scorecard-count">
+                <strong>{formatNumber(completed)}</strong>
+                <span> of {formatNumber(run.steps.length)} completed</span>
+              </p>
+            </div>
+            <p className="review-scorecard-agents">
+              {recordedAgents} of {agents.length} agents recorded activity
+            </p>
+          </div>
+          <StepMeter counts={counts} />
+          <ul className="review-scorecard-legend" aria-label="Step status counts">
+            {counts.map(({ status, count, label }) => (
+              <li key={status}>
+                <span
+                  data-step-status={status}
+                  className="review-scorecard-dot"
+                  aria-hidden="true"
+                />
+                {label} <strong>{formatNumber(count)}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {agents.map(([id, name, description]) => {
             const steps = run.steps.filter((step) => step.agent === id);
+            const counts = stepCounts(steps);
             const failures = steps.filter((step) => step.status === 'failed').length;
             const state = steps.some((step) => step.status === 'running')
               ? live
@@ -136,6 +192,7 @@ export function ReviewActivity({ run }: { run: ReviewRunDetail }) {
                   <span className="mt-2 block font-mono text-xs">
                     {state} · {steps.length}
                   </span>
+                  <StepMeter counts={counts} />
                   {state === 'Skipped' && (
                     <span className="mt-1 block break-words text-xs opacity-80">
                       {steps.find((step) => step.status === 'skipped')?.outputSummary}
