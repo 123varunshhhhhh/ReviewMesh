@@ -156,6 +156,8 @@ export function registerRunRoutes(app: AppFastifyInstance, deps: RunRouteDeps): 
           estimatedCostUsd: run.estimatedCostUsd,
           durationMs: run.durationMs,
           githubReviewId: run.githubReviewId,
+          githubCheckRunId: run.githubCheckRunId,
+          githubPublication: run.githubPublication,
           fixPrNumber: run.fixPrNumber,
           fixPrUrl: run.fixPrUrl,
           error: run.error,

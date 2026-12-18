@@ -32,3 +32,9 @@ ReviewMesh uses a shared workspace. Set `REVIEWMESH_ALLOWED_GITHUB_USERS` in the
 ## Checks
 
 Run `pnpm typecheck`, `pnpm lint`, and `pnpm build` before committing. The repository and worker suites use fixture data. Live review verification additionally requires a GitHub App installation, delivered webhooks, database and queue services, and a working Gemini configuration.
+
+## GitHub publication smoke test
+
+Use a dedicated test repository with a normal TypeScript file and configure it for Style review with automatic fixes disabled. In a draft PR, add a harmless exported constant whose name conflicts with an established naming convention in that repository. The local publication test uses `default_page_size` in a file with camelCase exports and exercises the worker with a deterministic Style finding.
+
+When the worker returns a finding on a changed line, compare the **GitHub review** panel with the GitHub review. Check that the summary and inline comment match, that the comment points to the correct file and line, and that the panel links to the submitted review. A run with zero findings does not submit a GitHub review. Runs created before publication receipts were added may have comments visible only on GitHub.

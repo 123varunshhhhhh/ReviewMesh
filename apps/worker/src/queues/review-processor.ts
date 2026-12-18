@@ -1,4 +1,4 @@
-import type { ReviewOrchestrator } from '@reviewmesh/agents';
+import type { PostReviewResult, ReviewOrchestrator } from '@reviewmesh/agents';
 import { CommentPoster } from '@reviewmesh/agents';
 import type { Octokit } from '@octokit/rest';
 import {
@@ -220,11 +220,20 @@ export async function processReviewJob(
           commitSha: payload.headSha,
           logger: deps.logger,
         });
-        await poster.postReview(orchestrationResult.findings);
-        log.info(
-          { runId: payload.runId, findingCount: orchestrationResult.findings.length },
-          'Posted review comments to GitHub PR',
-        );
+        if (await deps.store.claimGitHubPublication(payload.runId)) {
+          let result: PostReviewResult;
+          try {
+            result = await poster.postReview(orchestrationResult.findings);
+          } catch (error) {
+            await deps.store.markGitHubPublicationFailed(payload.runId);
+            throw error;
+          }
+          await deps.store.saveGitHubPublication(payload.runId, result);
+          log.info(
+            { runId: payload.runId, githubReviewId: result.reviewId },
+            'Saved GitHub review publication',
+          );
+        }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         log.error(

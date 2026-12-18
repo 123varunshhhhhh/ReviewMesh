@@ -1,3 +1,4 @@
+import type { PostReviewResult } from '@reviewmesh/agents';
 import {
   type AgentStepEvent,
   AgentStepModel,
@@ -32,6 +33,9 @@ export interface WorkerRunStore {
   recordAgentStep(event: AgentStepEvent): Promise<void>;
   savePlan(runId: string, plan: ReviewPlan): Promise<void>;
   recordReviewCompleted(input: RecordReviewCompletedInput): Promise<void>;
+  claimGitHubPublication(runId: string): Promise<boolean>;
+  saveGitHubPublication(runId: string, result: PostReviewResult): Promise<void>;
+  markGitHubPublicationFailed(runId: string): Promise<void>;
   markFailed(runId: string, traceId: string, errorMessage: string): Promise<void>;
 }
 
@@ -104,6 +108,7 @@ export class MongoWorkerRunStore implements WorkerRunStore {
           file: finding.file,
           line: finding.line,
           ...(finding.endLine !== undefined ? { endLine: finding.endLine } : {}),
+          ...(finding.diffPosition !== undefined ? { diffPosition: finding.diffPosition } : {}),
           severity: finding.severity,
           category: finding.category,
           message: finding.message,
@@ -133,6 +138,47 @@ export class MongoWorkerRunStore implements WorkerRunStore {
         ...(input.severityCounts !== undefined ? { severityCounts: input.severityCounts } : {}),
       },
     });
+  }
+
+  public async claimGitHubPublication(runId: string): Promise<boolean> {
+    const result = await ReviewRunModel.updateOne(
+      { _id: runId, githubPublication: { $exists: false }, githubReviewId: { $exists: false } },
+      { $set: { githubPublication: { status: 'publishing' } } },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  public async saveGitHubPublication(runId: string, result: PostReviewResult): Promise<void> {
+    const { reviewId, checkRunId, ...publication } = result;
+    await ReviewRunModel.updateOne(
+      { _id: runId, 'githubPublication.status': 'publishing' },
+      {
+        $set: {
+          githubPublication: { ...publication, status: 'posted' },
+          githubReviewId: reviewId,
+          ...(checkRunId === undefined ? {} : { githubCheckRunId: checkRunId }),
+        },
+      },
+    );
+    if (result.comments.length) {
+      await FindingModel.updateMany(
+        {
+          runId,
+          $or: result.comments.map(({ path, position }) => ({
+            file: path,
+            diffPosition: position,
+          })),
+        },
+        { $set: { postedToGitHub: true } },
+      );
+    }
+  }
+
+  public async markGitHubPublicationFailed(runId: string): Promise<void> {
+    await ReviewRunModel.updateOne(
+      { _id: runId, 'githubPublication.status': 'publishing' },
+      { $set: { 'githubPublication.status': 'failed' } },
+    );
   }
 
   public async markFailed(runId: string, traceId: string, errorMessage: string): Promise<void> {

@@ -1,5 +1,5 @@
 import type { Octokit } from '@octokit/rest';
-import type { Finding } from '@reviewmesh/shared';
+import type { Finding, GitHubReviewComment } from '@reviewmesh/shared';
 import type { Logger } from '@reviewmesh/shared';
 
 export interface CommentPosterConfig {
@@ -13,8 +13,11 @@ export interface CommentPosterConfig {
 
 export interface PostReviewResult {
   reviewId: number;
-  commentsPosted: number;
-  summaryPosted: boolean;
+  reviewUrl: string;
+  event: 'COMMENT' | 'REQUEST_CHANGES';
+  body: string;
+  comments: GitHubReviewComment[];
+  postedAt: Date;
   checkRunId: number | undefined;
 }
 
@@ -47,6 +50,9 @@ export class CommentPoster {
       .map((f) => this.buildComment(f));
 
     const summary = this.buildSummary(findings);
+    const event = findings.some((finding) => finding.severity === 'critical')
+      ? 'REQUEST_CHANGES'
+      : 'COMMENT';
 
     log?.info(
       { findings: findings.length, comments: comments.length },
@@ -59,10 +65,13 @@ export class CommentPoster {
       repo: this.repo,
       pull_number: this.pullNumber,
       commit_id: this.commitSha,
-      event: findings.some((f) => f.severity === 'critical') ? 'REQUEST_CHANGES' : 'COMMENT',
+      event,
       body: summary,
-      comments,
+      comments: comments.map(({ path, position, body }) => ({ path, position, body })),
     });
+    const postedAt = reviewResponse.data.submitted_at
+      ? new Date(reviewResponse.data.submitted_at)
+      : new Date();
 
     log?.info({ reviewId: reviewResponse.data.id }, 'PR review posted');
 
@@ -90,17 +99,16 @@ export class CommentPoster {
 
     return {
       reviewId: reviewResponse.data.id,
-      commentsPosted: comments.length,
-      summaryPosted: true,
+      reviewUrl: reviewResponse.data.html_url,
+      event,
+      body: summary,
+      comments,
+      postedAt,
       checkRunId,
     };
   }
 
-  private buildComment(finding: Finding): {
-    path: string;
-    position: number;
-    body: string;
-  } {
+  private buildComment(finding: Finding): GitHubReviewComment {
     const severityEmoji = this.getSeverityEmoji(finding.severity);
     const verifiedBadge = finding.verified
       ? ' **✅ Verified by exploit test**'
@@ -111,12 +119,8 @@ export class CommentPoster {
     let body = `${severityEmoji} **${finding.category.toUpperCase()}** (confidence: ${(finding.confidence * 100).toFixed(0)}%)${verifiedBadge}\n\n`;
     body += `${finding.message}\n\n`;
 
-    if (finding.evidence && finding.evidence.length > 0) {
-      body += `**Evidence:**\n`;
-      for (const ev of finding.evidence) {
-        body += `- ${ev}\n`;
-      }
-      body += '\n';
+    if (finding.evidence) {
+      body += `**Evidence:**\n\n${finding.evidence}\n\n`;
     }
 
     if (finding.suggestedFix) {
@@ -128,6 +132,7 @@ export class CommentPoster {
     }
     return {
       path: finding.file,
+      line: finding.line,
       position: finding.diffPosition,
       body,
     };

@@ -20,6 +20,22 @@ export interface ReviewDiffSummary {
   files: DiffFileSummary[];
 }
 
+export interface GitHubReviewComment {
+  path: string;
+  line: number;
+  position: number;
+  body: string;
+}
+
+export interface GitHubPublication {
+  status: 'publishing' | 'posted' | 'failed';
+  reviewUrl?: string;
+  event?: 'COMMENT' | 'REQUEST_CHANGES';
+  body?: string;
+  comments?: GitHubReviewComment[];
+  postedAt?: Date;
+}
+
 export interface ReviewRunAttrs {
   traceId: string;
   repositoryId: Types.ObjectId;
@@ -35,6 +51,7 @@ export interface ReviewRunAttrs {
   totalTokens: number;
   estimatedCostUsd: number;
   durationMs?: number;
+  githubPublication?: GitHubPublication;
   githubReviewId?: number;
   githubCheckRunId?: number;
   fixPrNumber?: number;
@@ -78,6 +95,28 @@ const diffSummarySchema = new Schema<ReviewDiffSummary>(
   { _id: false },
 );
 
+const githubReviewCommentSchema = new Schema<GitHubReviewComment>(
+  {
+    path: { type: String, required: true },
+    line: { type: Number, required: true },
+    position: { type: Number, required: true },
+    body: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const githubPublicationSchema = new Schema<GitHubPublication>(
+  {
+    status: { type: String, enum: ['publishing', 'posted', 'failed'], required: true },
+    reviewUrl: String,
+    event: { type: String, enum: ['COMMENT', 'REQUEST_CHANGES'] },
+    body: String,
+    comments: { type: [githubReviewCommentSchema], default: undefined },
+    postedAt: Date,
+  },
+  { _id: false },
+);
+
 const reviewRunSchema = new Schema<ReviewRunAttrs>(
   {
     traceId: { type: String, required: true, unique: true },
@@ -99,6 +138,7 @@ const reviewRunSchema = new Schema<ReviewRunAttrs>(
     totalTokens: { type: Number, default: 0 },
     estimatedCostUsd: { type: Number, default: 0 },
     durationMs: { type: Number, required: false },
+    githubPublication: { type: githubPublicationSchema, default: undefined },
     githubReviewId: { type: Number, required: false },
     githubCheckRunId: { type: Number, required: false },
     fixPrNumber: { type: Number, required: false },

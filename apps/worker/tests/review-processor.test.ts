@@ -1,3 +1,4 @@
+import type { Octokit } from '@octokit/rest';
 import { describe, expect, it, vi } from 'vitest';
 import {
   type Agent,
@@ -10,7 +11,12 @@ import {
   type ReviewJobPayload,
   type ReviewPlan,
 } from '@reviewmesh/shared';
-import { type LLMProvider, PlannerAgent, ReviewOrchestrator } from '@reviewmesh/agents';
+import {
+  type LLMProvider,
+  PlannerAgent,
+  ReviewerAgent,
+  ReviewOrchestrator,
+} from '@reviewmesh/agents';
 import { handleExhaustedReviewJob, processReviewJob } from '../src/queues/review-processor.js';
 import type { RecordReviewCompletedInput, WorkerRunStore } from '../src/services/run-repository.js';
 
@@ -45,7 +51,7 @@ function createTestStore() {
   const steps: AgentStepEvent[] = [];
   const plans: ReviewPlan[] = [];
 
-  const store: WorkerRunStore = {
+  const store = {
     markReviewing: vi.fn((runId: string) => {
       calls.push(`reviewing:${runId}`);
       return Promise.resolve();
@@ -64,11 +70,14 @@ function createTestStore() {
       completedInputs.push(input);
       return Promise.resolve();
     }),
+    claimGitHubPublication: vi.fn(() => Promise.resolve(true)),
+    saveGitHubPublication: vi.fn<WorkerRunStore['saveGitHubPublication']>(() => Promise.resolve()),
+    markGitHubPublicationFailed: vi.fn(() => Promise.resolve()),
     markFailed: vi.fn((runId: string) => {
       calls.push(`failed:${runId}`);
       return Promise.resolve();
     }),
-  };
+  } satisfies WorkerRunStore;
   return { store, calls, completedInputs, steps, plans };
 }
 
@@ -104,6 +113,109 @@ describe('review-processor', () => {
         totalHunks: 1,
       },
     });
+  });
+
+  it('saves exactly the GitHub review and inline comment from a benign style review', async () => {
+    const { store } = createTestStore();
+    const file = 'src/format.ts';
+    const parsedDiff = parsePullRequestFiles([
+      {
+        filename: file,
+        status: 'modified',
+        additions: 1,
+        deletions: 0,
+        patch:
+          '@@ -1 +1,2 @@\n export const title = "Menu";\n+export const default_page_size = 25;\n',
+      },
+    ]);
+    const planData: ReviewPlan = {
+      summary: 'Review naming in the formatting helper.',
+      riskLevel: 'low',
+      tasks: [
+        {
+          agent: 'style',
+          files: [file],
+          priority: 'low',
+          rationale: 'Check the local naming convention.',
+        },
+      ],
+    };
+    const llm: LLMProvider = {
+      name: 'mock-gemini',
+      generateJSON: (request) =>
+        Promise.resolve({
+          data: request.schema.parse(planData),
+          rawText: JSON.stringify(planData),
+          usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+          model: 'fixture',
+          attempts: 1,
+        }),
+    };
+    const evidence = 'export const default_page_size = 25;';
+    const finding: Finding = {
+      agent: 'style',
+      file,
+      line: 2,
+      severity: 'low',
+      category: 'style',
+      message: 'Use camelCase for the exported constant.',
+      confidence: 0.98,
+      evidence,
+    };
+    store.getRepositorySettings.mockResolvedValue({
+      ...defaultSettings,
+      enabledAgents: ['style'],
+      autoFixEnabled: false,
+    });
+    store.claimGitHubPublication.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const reviewUrl = 'https://github.com/octocat/demo/pull/5#pullrequestreview-42';
+    const createReview = vi.fn(() =>
+      Promise.resolve({
+        data: { id: 42, html_url: reviewUrl, submitted_at: '2026-12-18T08:00:00Z' },
+      }),
+    );
+    const createCheck = vi.fn(() => Promise.resolve({ data: { id: 84 } }));
+    const octokit = {
+      pulls: { createReview },
+      checks: { create: createCheck },
+    } as unknown as Octokit;
+    const orchestrator = new ReviewOrchestrator({
+      planner: new PlannerAgent({ llm }),
+      specialists: { style: { name: 'style', run: () => Promise.resolve([finding]) } },
+      reviewer: new ReviewerAgent(),
+    });
+    const deps = {
+      logger: createLogger({ service: 'worker-publication-test', level: 'silent', pretty: false }),
+      store,
+      fetchDiff: () => Promise.resolve(parsedDiff),
+      orchestrator,
+      commentPoster: { octokit },
+    };
+
+    await processReviewJob(sampleJob, deps);
+    await processReviewJob(sampleJob, deps);
+
+    expect(createReview).toHaveBeenCalledTimes(1);
+    const snapshot = store.saveGitHubPublication.mock.calls[0]?.[1];
+    expect(snapshot).toMatchObject({
+      reviewId: 42,
+      reviewUrl,
+      checkRunId: 84,
+      event: 'COMMENT',
+      postedAt: new Date('2026-12-18T08:00:00Z'),
+    });
+    expect(snapshot?.body).toContain('Found **1 issue**');
+    expect(snapshot?.comments).toHaveLength(1);
+    const inline = snapshot?.comments[0];
+    expect(inline).toMatchObject({ path: file, line: 2, position: 2 });
+    expect(inline?.body).toContain(evidence);
+    expect(createReview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: snapshot?.body,
+        comments: [{ path: file, position: inline?.position, body: inline?.body }],
+      }),
+    );
+    expect(store.markGitHubPublicationFailed).not.toHaveBeenCalled();
   });
 
   it('runs Planner + specialist agents, persists findings & severityCounts, and cleans up workspace', async () => {

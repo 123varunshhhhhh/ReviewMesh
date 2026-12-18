@@ -650,3 +650,52 @@ a.desk-metric .desk-metric-label {
     margin-left: auto;
   }
 }
+
+.review-publication {
+  display: grid;
+  gap: 15px;
+}
+.review-publication-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  padding: 12px 15px;
+  background: var(--desk-mid);
+  border-radius: 10px;
+}
+.review-publication-meta dt {
+  color: var(--desk-muted);
+  font-size: 0.75rem;
+}
+.review-publication-meta dd {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.review-publication-entry {
+  border: 1px solid var(--desk-line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.review-publication-entry summary {
+  padding: 10px 13px;
+  cursor: pointer;
+  color: var(--desk-link);
+  font-size: 0.875rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.review-publication-entry summary svg {
+  display: inline;
+  margin-right: 7px;
+  vertical-align: -2px;
+}
+.review-publication-entry pre {
+  padding: 12px 14px;
+  border-top: 1px solid var(--desk-line);
+  background: var(--mesh-paper);
+  border-radius: 0 0 10px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  line-height: 1.65;
+}

@@ -1,4 +1,4 @@
-import type { Severity } from '@reviewmesh/shared';
+import type { GitHubPublication, Severity } from '@reviewmesh/shared';
 import { useAuthStore } from './auth-store.js';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
@@ -194,6 +194,8 @@ export interface ReviewRun {
 
 export interface ReviewRunDetail extends ReviewRun {
   githubReviewId?: number;
+  githubCheckRunId?: number;
+  githubPublication?: Omit<GitHubPublication, 'postedAt'> & { postedAt?: string };
   fixPrNumber?: number;
   fixPrUrl?: string;
   pullRequest?: { title: string; url: string; baseBranch: string; headBranch: string } | null;

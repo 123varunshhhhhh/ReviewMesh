@@ -7,7 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { formatDateTime, formatDuration, formatNumber, formatPercent } from '@/lib/utils';
 import { ReviewActivity } from '@/components/review-activity';
 import { Button } from '@/components/ui/button';
-import { Clock, Zap, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { GitPullRequest } from 'lucide-react';
+import { GitHubReview } from '@/components/github-review';
+import { PageHeading, RunStatus } from '@/components/workspace';
 
 export function ReviewDetailPage() {
   const { runId = '' } = useParams<{ runId: string }>();
@@ -21,8 +23,11 @@ export function ReviewDetailPage() {
     queryFn: () => runsAPI.get(runId),
     enabled: Boolean(runId),
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      return status === 'queued' || status === 'reviewing' ? 3000 : false;
+      const data = query.state.data;
+      if (!data) return false;
+      if (data.status === 'queued' || data.status === 'reviewing') return 3000;
+      const waiting = !data.githubPublication || data.githubPublication.status === 'publishing';
+      return waiting && Date.now() - Date.parse(data.updatedAt) < 5 * 60_000 ? 3000 : false;
     },
   });
 
@@ -44,34 +49,29 @@ export function ReviewDetailPage() {
       </section>
     );
   }
-  const statusConfig = {
-    completed: { icon: CheckCircle, color: 'text-primary', label: 'Completed' },
-    reviewing: { icon: Zap, color: 'text-warning', label: 'Reviewing' },
-    failed: { icon: XCircle, color: 'text-danger', label: 'Failed' },
-    partial: { icon: AlertCircle, color: 'text-warning', label: 'Partial' },
-    queued: { icon: Clock, color: 'text-neutral-500', label: 'Queued' },
-  };
-
-  const StatusIcon = statusConfig[run.status].icon;
-
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       <Link to="/runs" className="text-sm font-medium hover:underline">
         ← Review runs
       </Link>
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">{run.pullRequest?.title ?? `PR #${run.prNumber}`}</h1>
-          <p className="text-neutral-600 dark:text-neutral-400 mt-1">
-            {run.repository?.fullName} · PR #{run.prNumber}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <StatusIcon className={`h-5 w-5 ${statusConfig[run.status].color}`} />
-          <Badge variant="outline">{statusConfig[run.status].label}</Badge>
-        </div>
-      </div>
+      <PageHeading
+        icon={GitPullRequest}
+        title={run.pullRequest?.title ?? `Pull request #${run.prNumber}`}
+        subtitle={`${run.repository?.fullName ?? 'Review run'} · PR #${run.prNumber}`}
+      >
+        <RunStatus status={run.status} />
+      </PageHeading>
+      <nav aria-label="Run sections" className="flex flex-wrap gap-2">
+        <a href="#github-review" className="desk-action">
+          GitHub review
+        </a>
+        <a href="#activity" className="desk-action">
+          Agent activity
+        </a>
+        <a href="#run-findings" className="desk-action">
+          Findings
+        </a>
+      </nav>
 
       <dl className="grid grid-cols-1 gap-3 rounded-xl border bg-white p-4 text-sm sm:grid-cols-2 lg:grid-cols-4 dark:border-border-dark dark:bg-neutral-900">
         <div>
@@ -108,7 +108,6 @@ export function ReviewDetailPage() {
               Open fix pull request
             </a>
           )}
-          {run.githubReviewId !== undefined && <span>GitHub review #{run.githubReviewId}</span>}
         </div>
       )}
       {run.summary && (
@@ -166,6 +165,7 @@ export function ReviewDetailPage() {
         </Card>
       </div>
 
+      <GitHubReview run={run} />
       <ReviewActivity key={run.id} run={run} />
 
       {run.diffSummary && (
@@ -235,68 +235,69 @@ export function ReviewDetailPage() {
         </Card>
       )}
 
-      {/* Findings */}
-      {run.findings.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Findings ({run.findings.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {run.findings.map((finding) => (
-                <div
-                  key={finding.id}
-                  className="flex flex-col items-start gap-4 p-4 sm:flex-row border border-border dark:border-border-dark rounded-lg"
-                >
-                  <SeverityChip severity={finding.severity} />
-                  <div className="w-full min-w-0 flex-1">
-                    <div className="flex items-start justify-between mb-2">
-                      <div>
-                        <p className="font-medium">{finding.message}</p>
-                        <p className="break-all text-sm text-neutral-500 mt-1">
-                          {finding.file}:{finding.line} • {finding.agent}
-                        </p>
+      <section id="run-findings" aria-label="Run findings">
+        {run.findings.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Findings ({run.findings.length})</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {run.findings.map((finding) => (
+                  <div
+                    key={finding.id}
+                    className="flex flex-col items-start gap-4 p-4 sm:flex-row border border-border dark:border-border-dark rounded-lg"
+                  >
+                    <SeverityChip severity={finding.severity} />
+                    <div className="w-full min-w-0 flex-1">
+                      <div className="flex items-start justify-between mb-2">
+                        <div>
+                          <p className="font-medium">{finding.message}</p>
+                          <p className="break-all text-sm text-neutral-500 mt-1">
+                            {finding.file}:{finding.line} • {finding.agent}
+                          </p>
+                        </div>
+                        {finding.verified && (
+                          <Badge variant="success" className="ml-2">
+                            ✅ Verified
+                          </Badge>
+                        )}
                       </div>
-                      {finding.verified && (
-                        <Badge variant="success" className="ml-2">
-                          ✅ Verified
-                        </Badge>
+                      <p className="mt-2 text-sm">
+                        {finding.category} · {formatPercent(finding.confidence)} confidence
+                        {finding.ruleId ? ' · ' + finding.ruleId : ''}
+                        {finding.postedToGitHub ? ' · Posted to GitHub' : ''}
+                        {finding.fixStatus && finding.fixStatus !== 'none'
+                          ? ' · Fix ' + finding.fixStatus
+                          : ''}
+                      </p>
+                      {finding.evidence && (
+                        <pre className="text-xs bg-neutral-100 dark:bg-neutral-900 p-2 rounded mt-2 overflow-x-auto">
+                          {finding.evidence}
+                        </pre>
+                      )}
+                      {finding.suggestedFix && (
+                        <details className="mt-2 text-sm">
+                          <summary className="cursor-pointer">Suggested fix</summary>
+                          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded bg-neutral-100 p-2 dark:bg-neutral-900">
+                            {finding.suggestedFix}
+                          </pre>
+                        </details>
                       )}
                     </div>
-                    <p className="mt-2 text-sm">
-                      {finding.category} · {formatPercent(finding.confidence)} confidence
-                      {finding.ruleId ? ' · ' + finding.ruleId : ''}
-                      {finding.postedToGitHub ? ' · Posted to GitHub' : ''}
-                      {finding.fixStatus && finding.fixStatus !== 'none'
-                        ? ' · Fix ' + finding.fixStatus
-                        : ''}
-                    </p>
-                    {finding.evidence && (
-                      <pre className="text-xs bg-neutral-100 dark:bg-neutral-900 p-2 rounded mt-2 overflow-x-auto">
-                        {finding.evidence}
-                      </pre>
-                    )}
-                    {finding.suggestedFix && (
-                      <details className="mt-2 text-sm">
-                        <summary className="cursor-pointer">Suggested fix</summary>
-                        <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded bg-neutral-100 p-2 dark:bg-neutral-900">
-                          {finding.suggestedFix}
-                        </pre>
-                      </details>
-                    )}
                   </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-      {run.findings.length === 0 && (
-        <Card>
-          <CardTitle>Findings</CardTitle>
-          <p className="mt-2 text-sm">No findings have been recorded for this run.</p>
-        </Card>
-      )}
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+        {run.findings.length === 0 && (
+          <Card>
+            <CardTitle>Findings</CardTitle>
+            <p className="mt-2 text-sm">No findings have been recorded for this run.</p>
+          </Card>
+        )}
+      </section>
     </div>
   );
 }
