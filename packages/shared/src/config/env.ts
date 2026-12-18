@@ -48,6 +48,14 @@ export const EnvSchema = z.object({
   GITHUB_APP_ID: optionalPositiveIntString,
   GITHUB_PRIVATE_KEY: optionalPemSchema,
   GITHUB_WEBHOOK_SECRET: optionalNonEmptyString,
+  REVIEWMESH_STAGING_PR: z
+    .string()
+    .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*$/)
+    .optional(),
+  REVIEWMESH_STATIC_REVIEW_ONLY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 
   GITHUB_CLIENT_ID: optionalNonEmptyString,
   GITHUB_CLIENT_SECRET: optionalNonEmptyString,

@@ -68,7 +68,10 @@ function createMemoryIdempotencyStore(): IdempotencyStore {
   };
 }
 
-function createTestApp(overrides?: { persistence?: WebhookPersistence }) {
+function createTestApp(overrides?: {
+  persistence?: WebhookPersistence;
+  stagingPullRequest?: string;
+}) {
   const enqueuedJobs: ReviewJobPayload[] = [];
   const defaultPersistence: WebhookPersistence = {
     upsertRepositoryAndPr: vi.fn(() =>
@@ -88,6 +91,7 @@ function createTestApp(overrides?: { persistence?: WebhookPersistence }) {
     },
     webhookDeps: {
       webhookSecret: WEBHOOK_SECRET,
+      stagingPullRequest: overrides?.stagingPullRequest,
       idempotency: createMemoryIdempotencyStore(),
       persistence: overrides?.persistence ?? defaultPersistence,
       enqueueReviewJob: (job) => {
@@ -121,6 +125,33 @@ describe('POST /webhooks/github', () => {
     expect(response.statusCode).toBe(401);
     expect(enqueuedJobs).toHaveLength(0);
     await app.close();
+  });
+
+  it('queues only the selected pull request in staging', async () => {
+    const { app, enqueuedJobs } = createTestApp({ stagingPullRequest: 'octocat/demo-repo#12' });
+    try {
+      for (const prNumber of [13, 12]) {
+        const payload = makePullRequestPayload({ prNumber });
+        const response = await app.inject({
+          method: 'POST',
+          url: '/webhooks/github',
+          headers: {
+            'content-type': 'application/json',
+            'x-github-event': 'pull_request',
+            'x-github-delivery': `staging-${prNumber}`,
+            'x-hub-signature-256': signBody(payload),
+          },
+          payload,
+        });
+        expect(response.statusCode).toBe(200);
+        expect(response.json<{ status: string }>().status).toBe(
+          prNumber === 12 ? 'queued' : 'ignored',
+        );
+      }
+      expect(enqueuedJobs.map((job) => job.prNumber)).toEqual([12]);
+    } finally {
+      await app.close();
+    }
   });
 
   it('ignores non-reviewable actions immediately with 200', async () => {

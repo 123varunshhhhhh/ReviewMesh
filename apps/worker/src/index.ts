@@ -74,48 +74,49 @@ async function startWorker(): Promise<void> {
       }),
     });
 
-    const sandbox = new DockerSandbox({
-      defaultTimeoutMs: env.SANDBOX_TIMEOUT_MS,
-      maxConcurrency: env.SANDBOX_MAX_CONCURRENCY,
-    });
-    const test = new TestAgent({
-      llm,
-      ...baseAgentOpts,
-      defaultMaxSteps: Math.max(env.AGENT_MAX_STEPS, 10),
-      sandboxAdapter: createDockerSandboxAdapter(sandbox),
-    });
-
     const reviewer = new ReviewerAgent({
       minConfidence: 0.6,
       logger: logger.child({ agent: 'reviewer' }),
     });
 
-    const fixer = new FixerAgent({
-      llm,
-      ...baseAgentOpts,
-      defaultMaxSteps: Math.max(env.AGENT_MAX_STEPS, 12), // Fixer needs more steps (3 attempts * ~4 steps each)
-      sandboxAdapter: createDockerSandboxAdapter(sandbox),
-      maxAttemptsPerFinding: 3,
-      minConfidenceThreshold: 0.9,
-    });
+    const specialists = { security, performance, style };
+    let sandboxStages: { test: TestAgent; fixer: FixerAgent } | undefined;
+    if (!env.REVIEWMESH_STATIC_REVIEW_ONLY) {
+      const sandbox = new DockerSandbox({
+        defaultTimeoutMs: env.SANDBOX_TIMEOUT_MS,
+        maxConcurrency: env.SANDBOX_MAX_CONCURRENCY,
+      });
+      const test = new TestAgent({
+        llm,
+        ...baseAgentOpts,
+        defaultMaxSteps: Math.max(env.AGENT_MAX_STEPS, 10),
+        sandboxAdapter: createDockerSandboxAdapter(sandbox),
+      });
+
+      const fixer = new FixerAgent({
+        llm,
+        ...baseAgentOpts,
+        defaultMaxSteps: Math.max(env.AGENT_MAX_STEPS, 12), // Fixer needs more steps (3 attempts * ~4 steps each)
+        sandboxAdapter: createDockerSandboxAdapter(sandbox),
+        maxAttemptsPerFinding: 3,
+        minConfidenceThreshold: 0.9,
+      });
+
+      sandboxStages = { test, fixer };
+    }
 
     orchestrator = new ReviewOrchestrator({
       planner,
-      specialists: {
-        security,
-        performance,
-        style,
-        test,
-      },
+      specialists: { ...specialists, ...(sandboxStages ? { test: sandboxStages.test } : {}) },
       reviewer,
-      fixer,
+      ...(sandboxStages ? { fixer: sandboxStages.fixer } : {}),
     });
     logger.info(
       {
         modelFast: env.GEMINI_MODEL_FAST,
-        specialists: ['security', 'performance', 'style', 'test', 'reviewer', 'fixer'],
+        staticReviewOnly: env.REVIEWMESH_STATIC_REVIEW_ONLY,
       },
-      'Initialized Gemini multi-agent orchestrator with FixerAgent',
+      'Initialized Gemini multi-agent orchestrator',
     );
   } else {
     logger.warn(
@@ -130,6 +131,15 @@ async function startWorker(): Promise<void> {
   const worker = new Worker<ReviewJobPayload>(
     REVIEW_QUEUE_NAME,
     async (job) => {
+      const pullRequest = `${job.data.repoFullName}#${job.data.prNumber}`;
+      if (env.REVIEWMESH_STAGING_PR && pullRequest !== env.REVIEWMESH_STAGING_PR) {
+        logger.warn(
+          { jobId: job.id },
+          'Ignoring review job outside the staging pull request scope',
+        );
+        return;
+      }
+
       const credentials = authService ?? new GitHubAppAuthService(requireGitHubAppCredentials(env));
       const installationOctokit = credentials.getInstallationOctokit(job.data.installationId);
 

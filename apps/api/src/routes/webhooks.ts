@@ -12,6 +12,7 @@ import { verifyGitHubWebhookSignature } from '../services/webhook-verifier.js';
 
 export interface WebhookRouteDeps {
   webhookSecret?: string | undefined;
+  stagingPullRequest?: string | undefined;
   idempotency: IdempotencyStore;
   persistence: WebhookPersistence;
   enqueueReviewJob: (payload: ReviewJobPayload) => Promise<void>;
@@ -76,6 +77,11 @@ export function registerWebhookRoutes<TLogger extends FastifyBaseLogger>(
     }
 
     const payload = parsedPayload.data;
+    const pullRequest = `${payload.repository.full_name}#${payload.pull_request.number}`;
+    if (deps.stagingPullRequest && pullRequest !== deps.stagingPullRequest) {
+      return reply.code(200).send({ status: 'ignored', reason: 'outside_staging_scope' });
+    }
+
     if (!REVIEWABLE_PR_ACTIONS.has(payload.action)) {
       return reply.code(200).send({
         status: 'ignored',

@@ -64,6 +64,7 @@ async function start(): Promise<void> {
     },
     webhookDeps: {
       webhookSecret: env.GITHUB_WEBHOOK_SECRET,
+      stagingPullRequest: env.REVIEWMESH_STAGING_PR,
       idempotency: new RedisIdempotencyStore(redis),
       persistence: new MongoWebhookPersistence(),
       enqueueReviewJob: async (payload) => {
