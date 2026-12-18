@@ -36,6 +36,8 @@ Under **Where can this GitHub App be installed?**:
 
 Click **Create GitHub App**.
 
+If an existing installation returns HTTP 403 when ReviewMesh creates a check, verify that **Checks** is set to **Read and write** on the app registration and approved on the installation. Each installed account must approve new repository permissions before its installation tokens gain access. The review and inline comments can still succeed with **Pull requests** write access while the check is missing. [GitHub App permission updates](https://docs.github.com/en/apps/using-github-apps/approving-updated-permissions-for-a-github-app)
+
 ## 3. Generate Credentials & Configure `.env`
 
 1. On the newly created app's **General** page, copy the **App ID** (numeric) -> set `GITHUB_APP_ID` in your root `.env`.

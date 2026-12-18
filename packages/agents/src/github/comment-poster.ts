@@ -44,10 +44,7 @@ export class CommentPoster {
   async postReview(findings: Finding[]): Promise<PostReviewResult> {
     const log = this.logger?.child({ owner: this.owner, repo: this.repo, pr: this.pullNumber });
 
-    // Build inline comments (only for findings with diffPosition)
-    const comments = findings
-      .filter((f) => f.diffPosition !== undefined)
-      .map((f) => this.buildComment(f));
+    const comments = this.buildInlineComments(findings);
 
     const summary = this.buildSummary(findings);
     const event = findings.some((finding) => finding.severity === 'critical')
@@ -78,23 +75,15 @@ export class CommentPoster {
     // Post Check Run status
     let checkRunId: number | undefined;
     try {
-      const checkResponse = await this.octokit.checks.create({
-        owner: this.owner,
-        repo: this.repo,
-        name: 'ReviewMesh',
-        head_sha: this.commitSha,
-        status: 'completed',
-        conclusion: this.determineCheckConclusion(findings),
-        output: {
-          title: this.buildCheckTitle(findings),
-          summary: this.buildCheckSummary(findings),
-          text: this.buildCheckDetails(findings),
-        },
-      });
-      checkRunId = checkResponse.data.id;
+      checkRunId = await this.postCheckRun(findings, reviewResponse.data.html_url);
       log?.info({ checkRunId }, 'Check run posted');
     } catch (err: unknown) {
-      log?.warn({ err }, 'Failed to post check run (may lack checks:write permission)');
+      const status = err && typeof err === 'object' && 'status' in err ? err.status : undefined;
+      const message =
+        status === 403
+          ? 'GitHub denied check creation. Grant Checks: Read and write and approve it on the installation.'
+          : 'Failed to post check run';
+      log?.warn({ err }, message);
     }
 
     return {
@@ -106,6 +95,43 @@ export class CommentPoster {
       postedAt,
       checkRunId,
     };
+  }
+
+  async postCheckRun(findings: Finding[], reviewUrl?: string): Promise<number> {
+    const response = await this.octokit.checks.create({
+      owner: this.owner,
+      repo: this.repo,
+      name: 'ReviewMesh',
+      head_sha: this.commitSha,
+      status: 'completed',
+      conclusion: this.determineCheckConclusion(findings),
+      completed_at: new Date().toISOString(),
+      ...(reviewUrl ? { details_url: reviewUrl } : {}),
+      output: {
+        title: this.buildCheckTitle(findings),
+        summary: this.buildCheckSummary(findings),
+        text: this.buildCheckDetails(findings),
+      },
+    });
+    return response.data.id;
+  }
+
+  buildInlineComments(findings: readonly Finding[]): GitHubReviewComment[] {
+    const locations = new Map<string, { comment: GitHubReviewComment; bodies: Set<string> }>();
+    for (const finding of findings) {
+      if (finding.diffPosition === undefined) continue;
+      const comment = this.buildComment(finding);
+      const key = JSON.stringify([comment.path, comment.position]);
+      const existing = locations.get(key);
+      if (existing) {
+        existing.bodies.add(comment.body.trim());
+      } else {
+        locations.set(key, { comment, bodies: new Set([comment.body.trim()]) });
+      }
+    }
+    return Array.from(locations.values(), ({ comment, bodies }) =>
+      bodies.size === 1 ? comment : { ...comment, body: Array.from(bodies).join('\n\n---\n\n') },
+    );
   }
 
   private buildComment(finding: Finding): GitHubReviewComment {
