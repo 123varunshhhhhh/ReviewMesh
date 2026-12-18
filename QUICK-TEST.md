@@ -9,6 +9,7 @@ Your ReviewMesh is fully configured. Just follow these 5 steps:
 ## ✅ Step 1: Restart API Server
 
 **Terminal 1** (API):
+
 ```powershell
 # Press Ctrl+C to stop, then:
 cd apps/api
@@ -22,6 +23,7 @@ Wait for: `ReviewMesh API listening port:4000`
 ## ✅ Step 2: Fix smee.io (Important!)
 
 **Terminal 3** (smee):
+
 ```powershell
 # Press Ctrl+C, then run:
 smee -u https://smee.io/LyWDXIL6bP7qUw9n -t http://localhost:4000/webhooks/github
@@ -58,19 +60,24 @@ Then go to GitHub and **create a Pull Request**!
 ## ✅ Step 4: Watch It Work!
 
 ### Check smee Terminal:
+
 Should show: `POST /LyWDXIL6bP7qUw9n - 200`
 
 ### Check API Terminal:
+
 Should show:
+
 ```
 INFO: Received webhook: pull_request.opened
 INFO: Queued review job
 ```
 
 ### Check GitHub PR:
+
 Wait 10-60 seconds for ReviewMesh to post a comment!
 
 ### Check Dashboard:
+
 http://localhost:5173 → Click "Review Runs" → See your new review!
 
 ---

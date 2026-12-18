@@ -23,12 +23,22 @@ export function registerRunRoutes(app: AppFastifyInstance, deps: RunRouteDeps): 
       if (repositoryId) filter.repositoryId = repositoryId;
       if (status) filter.status = status;
 
-      const limitNum = Math.min(parseInt(limit, 10), 100);
-      const offsetNum = parseInt(offset, 10);
+      const limitNum = Number(limit);
+      const offsetNum = Number(offset);
+      if (
+        !Number.isSafeInteger(limitNum) ||
+        limitNum < 1 ||
+        limitNum > 100 ||
+        !Number.isSafeInteger(offsetNum) ||
+        offsetNum < 0
+      ) {
+        void reply.code(400).send({ error: 'Invalid review run pagination' });
+        return;
+      }
 
       const [runs, total] = await Promise.all([
         ReviewRunModel.find(filter)
-          .sort({ createdAt: -1 })
+          .sort({ createdAt: -1, _id: -1 })
           .skip(offsetNum)
           .limit(limitNum)
           .populate('repositoryId', 'owner name fullName')
@@ -38,7 +48,12 @@ export function registerRunRoutes(app: AppFastifyInstance, deps: RunRouteDeps): 
 
       void reply.send({
         runs: runs.map((r) => {
-          const repo = r.repositoryId as unknown as { _id: unknown; owner: string; name: string; fullName: string } | null;
+          const repo = r.repositoryId as unknown as {
+            _id: unknown;
+            owner: string;
+            name: string;
+            fullName: string;
+          } | null;
           return {
             id: r._id.toString(),
             traceId: r.traceId,
@@ -88,11 +103,23 @@ export function registerRunRoutes(app: AppFastifyInstance, deps: RunRouteDeps): 
 
       const [findings, steps] = await Promise.all([
         FindingModel.find({ runId: run._id }).sort({ severity: 1, line: 1 }).lean(),
-        AgentStepModel.find({ traceId: run.traceId }).sort({ sequence: 1 }).lean(),
+        AgentStepModel.find({ traceId: run.traceId }).sort({ createdAt: 1, _id: 1 }).lean(),
       ]);
 
-      const repo = run.repositoryId as unknown as { _id: unknown; owner: string; name: string; fullName: string } | null;
-      const pr = run.pullRequestId as unknown as { _id: unknown; number: number; title: string; url: string; baseBranch: string; headBranch: string } | null;
+      const repo = run.repositoryId as unknown as {
+        _id: unknown;
+        owner: string;
+        name: string;
+        fullName: string;
+      } | null;
+      const pr = run.pullRequestId as unknown as {
+        _id: unknown;
+        number: number;
+        title: string;
+        url: string;
+        baseBranch: string;
+        headBranch: string;
+      } | null;
 
       void reply.send({
         run: {
@@ -190,7 +217,15 @@ export function registerRunRoutes(app: AppFastifyInstance, deps: RunRouteDeps): 
         return;
       }
 
-      const pr = run.pullRequestId as unknown as { _id: unknown; number: number; title: string; url: string; baseBranch: string; headBranch: string; headSha: string } | null;
+      const pr = run.pullRequestId as unknown as {
+        _id: unknown;
+        number: number;
+        title: string;
+        url: string;
+        baseBranch: string;
+        headBranch: string;
+        headSha: string;
+      } | null;
 
       if (!pr) {
         void reply.code(400).send({ error: 'Pull request data not found' });

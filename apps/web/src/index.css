@@ -6,12 +6,17 @@
   * {
     @apply border-border;
   }
-  
+
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     @apply font-semibold;
   }
 }
@@ -65,4 +70,235 @@
 
 .dark ::-webkit-scrollbar-thumb:hover {
   @apply bg-neutral-500;
+}
+
+:root {
+  --mesh-paper: #f5f5ee;
+  --mesh-ink: #192927;
+  --mesh-rule: #d8ded5;
+  --mesh-surface: #fffef9;
+  --mesh-accent: #d6f787;
+  color-scheme: light;
+}
+:root.dark {
+  --mesh-paper: #121c1b;
+  --mesh-ink: #edf4ed;
+  --mesh-rule: #354340;
+  --mesh-surface: #1b2926;
+  color-scheme: dark;
+}
+.mesh-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--mesh-paper);
+  color: var(--mesh-ink);
+}
+.mesh-header {
+  border-bottom: 1px solid var(--mesh-rule);
+  background: var(--mesh-surface);
+}
+.mesh-header-inner,
+.mesh-main,
+.mesh-footer {
+  width: min(100%, 1320px);
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 54px);
+}
+.mesh-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 74px;
+}
+.mesh-brand,
+.mesh-actions,
+.mesh-nav,
+.mesh-nav a,
+.mesh-footer a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.mesh-brand {
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+}
+.mesh-brand span {
+  display: grid;
+  place-items: center;
+  background: #173832;
+  color: var(--mesh-accent);
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+}
+.mesh-nav a {
+  white-space: nowrap;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 0.875rem;
+}
+.mesh-nav a:hover,
+.mesh-nav a.active {
+  background: #e5efd9;
+  color: #173832;
+}
+.mesh-main {
+  flex: 1;
+  padding-block: clamp(24px, 5vw, 64px);
+}
+.mesh-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 20px;
+  border-top: 1px solid var(--mesh-rule);
+  font-size: 0.875rem;
+}
+.mesh-footer a:hover {
+  text-decoration: underline;
+}
+.mesh-hero {
+  color: #f3f8ed;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  align-items: center;
+  gap: clamp(24px, 6vw, 90px);
+  padding: clamp(24px, 6vw, 80px);
+  border-radius: 24px;
+  background-color: #132d29;
+  background-image:
+    radial-gradient(ellipse at 100% 0%, #42645488, transparent 66%),
+    radial-gradient(#aed1ae35 1px, transparent 1px);
+  background-size:
+    auto,
+    20px 20px;
+}
+.mesh-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--mesh-accent);
+  font:
+    600 0.8rem ui-monospace,
+    monospace;
+}
+.mesh-intro h1 {
+  margin-block: 18px;
+  font-size: clamp(2.35rem, 5.4vw, 5rem);
+  font-weight: 720;
+  letter-spacing: -0.065em;
+  line-height: 1;
+  text-wrap: balance;
+}
+.mesh-intro > p:not(.mesh-kicker) {
+  max-width: 44ch;
+  color: #d2e3d8;
+  line-height: 1.65;
+}
+.mesh-intro .mesh-cta {
+  margin-top: 28px;
+  background: var(--mesh-accent);
+  color: #172e26;
+  height: auto;
+  min-height: 46px;
+}
+.mesh-intro .mesh-cta:hover {
+  background: #edffb4;
+}
+.mesh-flow {
+  border: 1px solid #a8c3b36e;
+  background: #142f2ce8;
+  padding: clamp(18px, 3vw, 32px);
+  border-radius: 16px;
+}
+.mesh-flow h2 {
+  font:
+    600 0.8rem ui-monospace,
+    monospace;
+  color: #c9ddce;
+  margin-bottom: 24px;
+}
+.mesh-flow li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: start;
+  column-gap: 13px;
+  position: relative;
+}
+.mesh-flow li + li {
+  margin-top: 24px;
+}
+.mesh-flow li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 44px;
+  bottom: -24px;
+  left: 21px;
+  border-left: 1px dashed #739889;
+}
+.mesh-node {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  border: 1px solid #72998a;
+  border-radius: 10px;
+  color: var(--mesh-accent);
+}
+.mesh-flow h3 {
+  font-size: 0.95rem;
+}
+.mesh-flow p {
+  color: #c9ddce;
+  margin-top: 3px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.mesh-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.mesh-shortcut {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: center;
+  border: 1px solid var(--mesh-rule);
+  background: var(--mesh-surface);
+  border-radius: 14px;
+  padding: 18px;
+}
+.mesh-shortcut:hover {
+  border-color: #58816e;
+}
+.mesh-shortcut p {
+  font-size: 0.875rem;
+  margin-top: 4px;
+}
+.mesh-shell :is(a, button, input, select):focus-visible {
+  outline: 2px solid #29a97d;
+  outline-offset: 3px;
+}
+@media (max-width: 900px) {
+  .mesh-header-inner {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-top: 10px;
+  }
+  .mesh-nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    padding: 8px 3px;
+  }
+}
+@media (max-width: 680px) {
+  .mesh-hero,
+  .mesh-shortcuts {
+    grid-template-columns: 1fr;
+  }
 }

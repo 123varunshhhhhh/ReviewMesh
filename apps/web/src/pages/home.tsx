@@ -1,192 +1,121 @@
 import { Link } from 'react-router-dom';
+import { ArrowRight, Braces, GitPullRequest, GitFork, ListChecks, ScanLine } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
 import { useAuthStore } from '@/lib/auth-store';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Github, Shield, Zap, Eye, GitBranch } from 'lucide-react';
 import { authAPI } from '@/lib/api-client';
 
+const stages = [
+  {
+    icon: GitPullRequest,
+    name: 'Open a pull request',
+    detail: 'GitHub sends the changes to ReviewMesh.',
+  },
+  {
+    icon: ScanLine,
+    name: 'Run specialist reviews',
+    detail: 'Security, performance, and style agents examine the diff.',
+  },
+  {
+    icon: ListChecks,
+    name: 'Triage findings',
+    detail: 'Inspect the evidence and suggested changes in one place.',
+  },
+];
+
+const workspace = [
+  { to: '/repos', name: 'Repositories', detail: 'Manage monitored repositories.', icon: GitFork },
+  {
+    to: '/runs',
+    name: 'Review runs',
+    detail: 'Follow pull requests through review.',
+    icon: GitPullRequest,
+  },
+  {
+    to: '/findings',
+    name: 'Findings',
+    detail: 'Inspect findings and suggested changes.',
+    icon: ListChecks,
+  },
+  {
+    to: '/analytics',
+    name: 'Analytics',
+    detail: 'Track review volume, latency, and cost.',
+    icon: ScanLine,
+  },
+];
+
 export function HomePage() {
-  const { isAuthenticated, user } = useAuthStore();
+  const { user } = useAuthStore();
+  const signInUrl = authAPI.getGitHubAuthUrl();
 
-  if (isAuthenticated && user) {
-    return (
-      <div className="max-w-4xl mx-auto space-y-8">
-        {/* Welcome header */}
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl font-bold tracking-tight">Welcome back, {user.username}!</h1>
-          <p className="text-lg text-neutral-600 dark:text-neutral-400">
-            Where are your PRs today?
-          </p>
-        </div>
-
-        {/* Quick actions */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Link to="/repos">
-            <Card className="hover:shadow-card-hover transition-shadow cursor-pointer">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Github className="h-5 w-5 text-primary" />
-                  My Repositories
-                </CardTitle>
-                <CardDescription>View and manage your installed repositories</CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Link to="/findings">
-            <Card className="hover:shadow-card-hover transition-shadow cursor-pointer">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Shield className="h-5 w-5 text-danger" />
-                  Recent Findings
-                </CardTitle>
-                <CardDescription>Browse security and quality findings</CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Link to="/analytics">
-            <Card className="hover:shadow-card-hover transition-shadow cursor-pointer">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Zap className="h-5 w-5 text-warning" />
-                  Analytics
-                </CardTitle>
-                <CardDescription>Review detection rates and performance</CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Card className="bg-neutral-50 dark:bg-neutral-900 border-dashed">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-neutral-500">
-                <GitBranch className="h-5 w-5" />
-                Install App
-              </CardTitle>
-              <CardDescription>Add ReviewMesh to more repositories</CardDescription>
-            </CardHeader>
-          </Card>
-        </div>
-      </div>
-    );
-  }
-
-  // Not authenticated - Landing page
   return (
-    <div className="max-w-6xl mx-auto space-y-16">
-      {/* Hero */}
-      <div className="text-center space-y-6 py-12">
-        <h1 className="text-5xl md:text-6xl font-bold tracking-tight">
-          Multi-Agent Code Review
-        </h1>
-        <p className="text-xl text-neutral-600 dark:text-neutral-400 max-w-2xl mx-auto">
-          Automated security analysis, exploit verification, and AI-powered fixes for your Pull Requests.
-          Powered by Gemini and Docker sandboxed testing.
-        </p>
-        <div className="flex items-center justify-center gap-4 pt-4">
-          <Button size="lg" pill onClick={() => (window.location.href = authAPI.getGitHubAuthUrl())}>
-            <Github className="mr-2 h-5 w-5" />
-            Sign in with GitHub
-          </Button>
-          <Button
-            variant="outline"
-            size="lg"
-            pill
-            onClick={() =>
-              window.open('https://github.com/123varunshhhhhh/ReviewMesh', '_blank', 'noopener,noreferrer')
-            }
-          >
-            View on GitHub
-          </Button>
+    <div className="space-y-8">
+      <section className="mesh-hero">
+        <div className="mesh-intro">
+          <p className="mesh-kicker">
+            <Braces size={16} /> Pull request review
+          </p>
+          <h1>
+            {user ? (
+              'Review workspace'
+            ) : (
+              <>
+                See what changed.
+                <br />
+                Know what needs a look.
+              </>
+            )}
+          </h1>
+          <p>
+            {user
+              ? 'Track pull requests, inspect findings, and follow each agent’s work.'
+              : 'ReviewMesh brings security, performance, and style findings from GitHub pull requests into one review workspace.'}
+          </p>
+          {user ? (
+            <Link className={buttonVariants({ className: 'mesh-cta' })} to="/runs">
+              View review runs <ArrowRight size={17} />
+            </Link>
+          ) : signInUrl ? (
+            <a className={buttonVariants({ className: 'mesh-cta' })} href={signInUrl}>
+              <GitFork size={18} /> Sign in with GitHub <ArrowRight size={17} />
+            </a>
+          ) : (
+            <p role="status">
+              GitHub sign-in is unavailable. Configure the OAuth client to connect.
+            </p>
+          )}
         </div>
-      </div>
-
-      {/* Features */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardHeader>
-            <Shield className="h-10 w-10 text-primary mb-2" />
-            <CardTitle>Security First</CardTitle>
-            <CardDescription>
-              SecurityAgent detects SQL injection, XSS, command injection, and 50+ vulnerability patterns using Semgrep + LLM.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <Eye className="h-10 w-10 text-warning mb-2" />
-            <CardTitle>Exploit Verification</CardTitle>
-            <CardDescription>
-              TestAgent writes and runs exploit proofs in Docker sandbox to verify vulnerabilities aren't false positives.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <Zap className="h-10 w-10 text-danger mb-2" />
-            <CardTitle>Auto-Fix</CardTitle>
-            <CardDescription>
-              FixerAgent generates minimal patches, verifies in sandbox, and creates fix PRs automatically.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
-
-      {/* How it works */}
-      <div className="space-y-6">
-        <h2 className="text-3xl font-bold text-center">How ReviewMesh Works</h2>
-        <div className="space-y-4 max-w-3xl mx-auto">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-start gap-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-bold text-sm flex-shrink-0">
-                  1
-                </div>
+        <section className="mesh-flow" aria-labelledby="flow-heading">
+          <h2 id="flow-heading">Review workflow</h2>
+          <ol>
+            {stages.map(({ icon: Icon, name, detail }) => (
+              <li key={name}>
+                <span className="mesh-node">
+                  <Icon size={20} aria-hidden="true" />
+                </span>
                 <div>
-                  <h3 className="font-semibold mb-1">Open a Pull Request</h3>
-                  <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                    ReviewMesh automatically triggers when you open or update a PR on GitHub.
-                  </p>
+                  <h3>{name}</h3>
+                  <p>{detail}</p>
                 </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </section>
+      {user && (
+        <div className="mesh-shortcuts">
+          {workspace.map(({ to, name, detail, icon: Icon }) => (
+            <Link className="mesh-shortcut" to={to} key={to}>
+              <Icon size={22} aria-hidden="true" />
+              <div>
+                <h2>{name}</h2>
+                <p>{detail}</p>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-start gap-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-bold text-sm flex-shrink-0">
-                  2
-                </div>
-                <div>
-                  <h3 className="font-semibold mb-1">Multi-Agent Analysis</h3>
-                  <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                    Security, Performance, Style, and Test agents analyze your code in parallel using Gemini AI + static analysis.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-start gap-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white font-bold text-sm flex-shrink-0">
-                  3
-                </div>
-                <div>
-                  <h3 className="font-semibold mb-1">Get Inline Review Comments</h3>
-                  <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                    ReviewerAgent posts structured findings as GitHub PR review comments with severity badges and suggested fixes.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+              <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+          ))}
         </div>
-      </div>
+      )}
     </div>
   );
 }

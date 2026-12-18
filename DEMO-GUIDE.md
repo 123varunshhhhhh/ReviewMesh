@@ -5,6 +5,7 @@
 Your ReviewMesh application is **FULLY FUNCTIONAL** and ready to use!
 
 ### What's Working:
+
 - ✅ **Full-Stack Application** - React frontend + Fastify backend
 - ✅ **Authentication** - GitHub OAuth login/logout
 - ✅ **Database** - MongoDB + Redis running in Docker
@@ -13,6 +14,7 @@ Your ReviewMesh application is **FULLY FUNCTIONAL** and ready to use!
 - ✅ **Professional UI** - Modern dashboard with navigation
 
 ### What's Ready But Empty:
+
 - 🔄 **No Repositories Yet** - Need to either add mock data OR set up GitHub App
 - 🔄 **No Reviews Yet** - Need to either add mock data OR set up GitHub App
 - 🔄 **No Findings Yet** - Need to either add mock data OR set up GitHub App
@@ -22,11 +24,13 @@ Your ReviewMesh application is **FULLY FUNCTIONAL** and ready to use!
 ## 🎯 Access Your Application
 
 ### URLs:
+
 - **Dashboard**: http://localhost:5173
 - **API Server**: http://localhost:4000
 - **API Health**: http://localhost:4000/health
 
 ### Your GitHub OAuth App:
+
 - **Client ID**: `Ov23libZDELvtudnnNIL`
 - **Redirect URI**: `http://localhost:5173/auth/callback`
 
@@ -37,6 +41,7 @@ Your ReviewMesh application is **FULLY FUNCTIONAL** and ready to use!
 ### 1. Testing Authentication Flow
 
 #### Sign In:
+
 1. Open http://localhost:5173 in your browser
 2. Click the **"Sign in with GitHub"** button
 3. You'll be redirected to GitHub to authorize the app
@@ -44,6 +49,7 @@ Your ReviewMesh application is **FULLY FUNCTIONAL** and ready to use!
 5. You should see your GitHub profile picture and username in the top right
 
 #### Navigate the Dashboard:
+
 - **Dashboard** - Overview with stats
 - **Repositories** - List of monitored repos (empty for now)
 - **Review Runs** - History of code reviews (empty for now)
@@ -51,12 +57,14 @@ Your ReviewMesh application is **FULLY FUNCTIONAL** and ready to use!
 - **Analytics** - Charts and metrics (empty for now)
 
 #### Sign Out:
+
 1. Click the **"Sign Out"** button in the top right corner
 2. You'll be logged out and redirected to the landing page
 
 ### 2. Current State (Empty States)
 
 Since you haven't set up the GitHub App yet, you'll see:
+
 - **Repositories page**: "No repositories found" with an "Add Repository" button
 - **Review Runs page**: "No review runs yet" message
 - **Findings page**: "No findings yet" message
@@ -97,30 +105,31 @@ To actually review **real pull requests** from your GitHub repositories:
 3. Fill in the form:
 
    **GitHub App Name**: `ReviewMesh-Dev` (or any unique name)
-   
+
    **Homepage URL**: `http://localhost:5173`
-   
+
    **Callback URL**: `http://localhost:5173/auth/callback`
-   
+
    **Webhook URL**: (we'll set this up with smee.io in Step 2)
-   
+
    **Webhook Secret**: Generate a random string:
+
    ```powershell
    # Run this in PowerShell to generate a secret:
    -join ((65..90) + (97..122) + (48..57) | Get-Random -Count 32 | % {[char]$_})
    ```
-   
+
    **Permissions** (Repository permissions):
    - **Contents**: Read-only
    - **Pull requests**: Read & write
    - **Issues**: Read & write
    - **Metadata**: Read-only
-   
+
    **Subscribe to events**:
    - ✅ Pull request
    - ✅ Pull request review
    - ✅ Pull request review comment
-   
+
    **Where can this GitHub App be installed?**: Only on this account
 
 4. Click **"Create GitHub App"**
@@ -135,6 +144,7 @@ To actually review **real pull requests** from your GitHub repositories:
 Since GitHub needs to send webhooks to your local server, we need to forward them:
 
 1. **Install smee-client**:
+
    ```powershell
    npm install -g smee-client
    ```
@@ -165,7 +175,7 @@ Since GitHub needs to send webhooks to your local server, we need to forward the
    GITHUB_APP_ID=123456  # Your App ID from Step 1
    GITHUB_APP_PRIVATE_KEY_PATH=./github-app-private-key.pem  # Path to downloaded key
    GITHUB_WEBHOOK_SECRET=your_webhook_secret_from_step_1  # The secret you generated
-   
+
    # Optional: Gemini AI for code analysis
    GEMINI_API_KEY=your_gemini_api_key_here  # Get from https://makersuite.google.com/app/apikey
    ```
@@ -203,22 +213,28 @@ Since GitHub needs to send webhooks to your local server, we need to forward the
 ## 🐛 Troubleshooting
 
 ### "Authentication failed" Error
+
 **Fixed!** The duplicate request issue has been resolved. If you still see issues:
+
 - Clear your browser cache
 - Make sure both servers are running
 - Check that `.env` files have correct GitHub OAuth credentials
 
 ### Logout Button Not Working
+
 **Fixed!** The button is now visible and functional. If issues persist:
+
 - Try a hard refresh (`Ctrl+Shift+R`)
 - Check browser console for errors
 
 ### API Returns 401 Unauthorized
+
 - Make sure you're logged in
 - Check that the token is being sent in requests
 - Try logging out and back in
 
 ### Docker Containers Not Running
+
 ```powershell
 # Check status:
 docker ps
@@ -234,12 +250,14 @@ docker-compose logs redis
 ### Dev Servers Not Running
 
 **Terminal 1 (API Server):**
+
 ```powershell
 cd apps/api
 pnpm dev
 ```
 
 **Terminal 2 (Web Frontend):**
+
 ```powershell
 cd apps/web
 pnpm dev
@@ -250,6 +268,7 @@ pnpm dev
 ## 🎨 UI/UX Features Implemented
 
 ### Authentication:
+
 - ✅ GitHub OAuth integration
 - ✅ Secure token storage
 - ✅ Protected routes
@@ -257,12 +276,14 @@ pnpm dev
 - ✅ User avatar and profile display
 
 ### Navigation:
+
 - ✅ Sidebar with active state
 - ✅ Mobile responsive hamburger menu
 - ✅ Disabled states for unauthenticated users
 - ✅ Smooth page transitions
 
 ### Dashboard Pages:
+
 - ✅ **Dashboard** - Overview cards with metrics
 - ✅ **Repositories** - Table with status badges
 - ✅ **Review Runs** - Filterable table with status
@@ -270,6 +291,7 @@ pnpm dev
 - ✅ **Analytics** - Charts (trend, distribution, top issues)
 
 ### Design System:
+
 - ✅ Tailwind CSS + shadcn/ui components
 - ✅ Dark theme support
 - ✅ Consistent spacing and typography
@@ -282,6 +304,7 @@ pnpm dev
 ## 📊 What Data You'll See (After Setup)
 
 ### With Mock Data:
+
 - Sample repositories with various statuses
 - Review runs with timestamps and durations
 - Findings categorized by severity (critical, high, medium, low)
@@ -289,6 +312,7 @@ pnpm dev
 - Pie charts showing finding distribution
 
 ### With GitHub App:
+
 - **Real repositories** from your GitHub account
 - **Actual PR reviews** triggered by webhook events
 - **Live findings** from AI analysis of your code
@@ -300,6 +324,7 @@ pnpm dev
 ## 🚀 Next Steps - Choose Your Path
 
 ### Path A: Quick Demo (Recommended for First Time)
+
 1. Tell me: **"Add mock data"**
 2. I'll populate MongoDB with sample data
 3. Refresh your browser and explore the UI
@@ -307,6 +332,7 @@ pnpm dev
 5. Decide if you want to proceed with GitHub App setup
 
 ### Path B: Full Setup (For Real Usage)
+
 1. Follow "Option B" steps above
 2. Create GitHub App
 3. Install smee-client for webhooks
@@ -315,6 +341,7 @@ pnpm dev
 6. Create a PR and watch ReviewMesh work!
 
 ### Path C: Both!
+
 1. First, add mock data to explore the UI
 2. Then, set up the GitHub App for real reviews
 3. The mock data won't interfere with real data
@@ -325,6 +352,7 @@ pnpm dev
 
 **Q: Can I use this in production?**
 A: Not yet! This is a development setup. For production:
+
 - Use a real webhook URL (not smee.io)
 - Set up proper authentication secrets
 - Use production MongoDB/Redis instances
@@ -332,6 +360,7 @@ A: Not yet! This is a development setup. For production:
 
 **Q: Does this cost money?**
 A: The basic setup is free:
+
 - GitHub OAuth: Free
 - GitHub App: Free
 - Gemini API: Free tier available (15 requests/minute)
@@ -351,6 +380,7 @@ A: The multi-agent system is extensible. You can add new agents in `apps/api/src
 ## 🎉 Summary
 
 Your ReviewMesh application is **production-ready** from a development standpoint:
+
 - ✅ All authentication flows working
 - ✅ All API routes functional
 - ✅ Database and cache running
@@ -365,6 +395,7 @@ Your ReviewMesh application is **production-ready** from a development standpoin
 ## 📞 Need Help?
 
 If you encounter any issues or want me to:
+
 - Add mock data for demonstration
 - Help with GitHub App setup
 - Explain any part of the codebase
@@ -376,6 +407,7 @@ Just ask! I'm here to help. 🤖
 ---
 
 **Current URLs (Save These):**
+
 - 🌐 Dashboard: http://localhost:5173
 - 🔧 API: http://localhost:4000
 - 💚 Health Check: http://localhost:4000/health
@@ -383,6 +415,7 @@ Just ask! I'm here to help. 🤖
 - 🔴 Redis: redis://localhost:6379
 
 **Your GitHub OAuth:**
+
 - 🔑 Client ID: Ov23libZDELvtudnnNIL
 - 🔄 Callback: http://localhost:5173/auth/callback
 

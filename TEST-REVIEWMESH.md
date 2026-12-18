@@ -11,17 +11,22 @@ Everything is configured and ready. Now let's test it!
 Before creating a test PR, make sure all these are running:
 
 ### 1. Check Docker Containers
+
 ```powershell
 docker ps
 ```
+
 Should show:
+
 - ✅ reviewmesh-mongodb (healthy)
 - ✅ reviewmesh-redis (healthy)
 
 ### 2. Restart API Server (Important!)
+
 Since you just added the Gemini API key, restart the API server:
 
 **In your API terminal:**
+
 1. Press `Ctrl+C`
 2. Run:
    ```powershell
@@ -36,25 +41,31 @@ Since you just added the Gemini API key, restart the API server:
    ```
 
 ### 3. Check Web Frontend
+
 **In your Web terminal**, it should still be running:
+
 ```
 VITE ready in XXX ms
 Local: http://localhost:5173
 ```
 
 If not, restart it:
+
 ```powershell
 cd apps/web
 pnpm dev
 ```
 
 ### 4. Fix smee.io Target (Critical!)
+
 **In your smee terminal**, it should show:
+
 ```
 Forwarding https://smee.io/LyWDXIL6bP7qUw9n to http://localhost:4000/webhooks/github
 ```
 
 ⚠️ **If it shows port 3000**, press `Ctrl+C` and run:
+
 ```powershell
 smee -u https://smee.io/LyWDXIL6bP7qUw9n -t http://localhost:4000/webhooks/github
 ```
@@ -130,7 +141,9 @@ git push origin test-reviewmesh
 After creating the PR, watch these places:
 
 ### 1. smee.io Terminal
+
 You should see:
+
 ```
 POST /LyWDXIL6bP7qUw9n - 200
 ```
@@ -138,7 +151,9 @@ POST /LyWDXIL6bP7qUw9n - 200
 This means GitHub sent the webhook!
 
 ### 2. API Server Terminal
+
 You should see logs like:
+
 ```
 INFO: Received webhook: pull_request.opened
 INFO: Repository: 123varunshhhhhh/YOUR-REPO
@@ -147,13 +162,16 @@ INFO: Queued review job: job-xxxxx
 ```
 
 ### 3. GitHub Pull Request Page
+
 After a few seconds/minutes:
+
 - 🔄 ReviewMesh should post a comment
 - 💬 Comment will contain analysis results
 - 🏷️ Labels might be added
 - ✅ Check marks should appear
 
 ### 4. ReviewMesh Dashboard
+
 Go to: http://localhost:5173
 
 1. Click **"Review Runs"** in sidebar
@@ -175,11 +193,13 @@ Go to: http://localhost:5173
 ### No Webhook Received (smee.io shows nothing)
 
 **Check:**
+
 1. smee.io URL in GitHub App settings matches your terminal
 2. GitHub App is installed on the repository
 3. smee-client is running
 
 **Fix:**
+
 - Go to: https://github.com/settings/apps
 - Click your app → Edit
 - Verify "Webhook URL" is: `https://smee.io/LyWDXIL6bP7qUw9n`
@@ -188,11 +208,13 @@ Go to: http://localhost:5173
 ### Webhook Received but API Shows Nothing
 
 **Check:**
+
 1. smee is forwarding to port **4000** (not 3000)
 2. API server is running
 3. No firewall blocking localhost:4000
 
 **Fix:**
+
 ```powershell
 # Restart smee with correct target:
 smee -u https://smee.io/LyWDXIL6bP7qUw9n -t http://localhost:4000/webhooks/github
@@ -205,18 +227,21 @@ smee -u https://smee.io/LyWDXIL6bP7qUw9n -t http://localhost:4000/webhooks/githu
 **Common issues:**
 
 1. **"Private key not found"**
+
    ```powershell
    # Verify file exists:
    Test-Path ./github-app-private-key.pem
    ```
 
 2. **"MongoDB connection failed"**
+
    ```powershell
    # Check Docker:
    docker ps | Select-String mongodb
    ```
 
 3. **"Redis connection failed"**
+
    ```powershell
    # Check Docker:
    docker ps | Select-String redis
@@ -251,16 +276,18 @@ smee -u https://smee.io/LyWDXIL6bP7qUw9n -t http://localhost:4000/webhooks/githu
 ### On Success, You Should See:
 
 ✅ **smee.io**: Webhook delivered (200 OK)
-✅ **API Logs**: 
-   - Webhook received
-   - Job queued
-   - Analysis started
-   - Analysis completed
+✅ **API Logs**:
+
+- Webhook received
+- Job queued
+- Analysis started
+- Analysis completed
 
 ✅ **GitHub PR**: Comment from ReviewMesh with findings
 ✅ **Dashboard**: New review run listed
 
 ### Timeline:
+
 - **Instant**: Webhook delivery
 - **1-5 seconds**: Job queued
 - **10-60 seconds**: Analysis running
@@ -273,6 +300,7 @@ smee -u https://smee.io/LyWDXIL6bP7qUw9n -t http://localhost:4000/webhooks/githu
 **What a successful run looks like:**
 
 ### API Logs:
+
 ```
 INFO: Webhook received: pull_request.opened
 INFO: Validating webhook signature... ✓
@@ -290,6 +318,7 @@ INFO: Review posted successfully ✓
 ```
 
 ### GitHub PR Comment:
+
 ```
 🤖 ReviewMesh Analysis
 
@@ -310,6 +339,7 @@ Powered by ReviewMesh • Analyzed in 15.3s
 ```
 
 ### Dashboard:
+
 ```
 Review Runs
 

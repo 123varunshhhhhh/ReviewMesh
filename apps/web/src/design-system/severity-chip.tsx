@@ -6,10 +6,7 @@ interface SeverityChipProps {
   className?: string;
 }
 
-const severityConfig: Record<
-  Severity,
-  { label: string; className: string; emoji: string }
-> = {
+const severityConfig: Record<Severity, { label: string; className: string; emoji: string }> = {
   critical: {
     label: 'Critical',
     className: 'bg-danger/10 text-danger border-danger/20',

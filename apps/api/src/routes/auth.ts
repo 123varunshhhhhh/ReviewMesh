@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
 import { UserModel, SessionModel } from '@reviewmesh/shared';
 import type { AppFastifyInstance } from '../app.js';
 
@@ -42,7 +41,10 @@ async function exchangeCodeForToken(code: string): Promise<GitHubTokenResponse> 
     }),
   });
 
-  const data = (await response.json()) as GitHubTokenResponse & { error?: string; error_description?: string };
+  const data = (await response.json()) as GitHubTokenResponse & {
+    error?: string;
+    error_description?: string;
+  };
 
   // GitHub returns 200 even on errors, check for error field
   if (!response.ok || data.error) {
@@ -139,14 +141,22 @@ export function registerAuthRoutes(app: AppFastifyInstance): void {
       const session = await SessionModel.findOne({
         token,
         expiresAt: { $gt: new Date() },
-      }).populate<{ userId: { _id: unknown; githubId: number; username: string; email?: string; avatarUrl?: string } }>('userId');
+      }).populate<{
+        userId: {
+          _id: unknown;
+          githubId: number;
+          username: string;
+          email?: string;
+          avatarUrl?: string;
+        } | null;
+      }>('userId');
 
       if (!session || !session.userId) {
         void reply.code(401).send({ error: 'Invalid or expired session' });
         return;
       }
 
-      const userId = session.userId as unknown as { _id: unknown; githubId: number; username: string; email?: string; avatarUrl?: string };
+      const userId = session.userId;
 
       void reply.send({
         user: {

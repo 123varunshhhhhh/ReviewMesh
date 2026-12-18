@@ -28,11 +28,21 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       isAuthenticated: false,
       isLoading: true,
-      setUser: (user) => set({ user, isAuthenticated: !!user, isLoading: false }),
-      setToken: (token) => set({ token }),
-      setAuth: (user, token) => set({ user, token, isAuthenticated: true, isLoading: false }),
-      setLoading: (loading) => set({ isLoading: loading }),
-      logout: () => set({ user: null, token: null, isAuthenticated: false }),
+      setUser: (user) => {
+        set({ user, isAuthenticated: !!user, isLoading: false });
+      },
+      setToken: (token) => {
+        set({ token });
+      },
+      setAuth: (user, token) => {
+        set({ user, token, isAuthenticated: true, isLoading: false });
+      },
+      setLoading: (loading) => {
+        set({ isLoading: loading });
+      },
+      logout: () => {
+        set({ user: null, token: null, isAuthenticated: false });
+      },
     }),
     {
       name: 'reviewmesh-auth',

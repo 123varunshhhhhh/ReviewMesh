@@ -48,7 +48,10 @@ export function useSocket(): {
   };
 }
 
-export function useRunTrace(runId: string | undefined, onEvent?: (event: SocketTraceEvent) => void) {
+export function useRunTrace(
+  runId: string | undefined,
+  onEvent?: (event: SocketTraceEvent) => void,
+) {
   const { socket, isConnected } = useSocket();
   const [events, setEvents] = useState<SocketTraceEvent[]>([]);
 

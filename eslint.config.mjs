@@ -45,6 +45,13 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/web/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: { project: './apps/web/tsconfig.json' },
+      globals: globals.browser,
+    },
+  },
+  {
     files: ['packages/shared/src/db/models/**/*.ts'],
     rules: {
       // Mongoose 8 declares SchemaTypeOptions as a class rather than an interface, so schema definition literals trip this rule.

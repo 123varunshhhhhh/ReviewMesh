@@ -10,8 +10,8 @@ const buttonVariants = cva(
         primary: 'bg-primary text-white hover:bg-primary-hover focus-visible:ring-primary',
         danger: 'bg-danger text-white hover:bg-danger-hover focus-visible:ring-danger',
         outline:
-          'border border-border bg-white hover:bg-neutral-50 text-foreground focus-visible:ring-neutral-400',
-        ghost: 'hover:bg-neutral-100 text-foreground',
+          'border border-border bg-white hover:bg-neutral-50 text-foreground focus-visible:ring-neutral-400 dark:border-border-dark dark:bg-neutral-800 dark:text-white dark:hover:bg-neutral-700',
+        ghost: 'hover:bg-neutral-100 text-foreground dark:text-white dark:hover:bg-neutral-800',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
@@ -32,8 +32,7 @@ const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }
 

@@ -1,8 +1,12 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import Fastify, { type FastifyInstance, type RawServerDefault } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyTypeProvider,
+  type RawServerDefault,
+} from 'fastify';
 import cors from '@fastify/cors';
-import { createLogger, type Logger } from '@reviewmesh/shared';
+import { createLogger, type Logger, SessionModel, UserModel } from '@reviewmesh/shared';
 import { type HealthProbeDeps, registerHealthRoutes } from './routes/health.js';
 import { registerWebhookRoutes, type WebhookRouteDeps } from './routes/webhooks.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -70,15 +74,41 @@ export function buildApp(options: BuildAppOptions): AppFastifyInstance {
   if (options.webhookDeps) {
     registerWebhookRoutes(app, options.webhookDeps);
   }
-  
+
   // API routes
   registerAuthRoutes(app);
-  registerRepoRoutes(app);
-  if (options.runDeps) {
-    registerRunRoutes(app, options.runDeps);
-  }
-  registerFindingRoutes(app);
-  registerAnalyticsRoutes(app);
+  void app.register<RawServerDefault, FastifyTypeProvider, Logger>((workspace, _options, done) => {
+    workspace.addHook('preHandler', async (request, reply) => {
+      const authorization = request.headers.authorization;
+      const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : '';
+      if (!token) {
+        return reply.code(401).send({ error: 'Sign in to access the review workspace' });
+      }
+
+      const session = await SessionModel.findOne({ token, expiresAt: { $gt: new Date() } })
+        .select('userId')
+        .lean();
+      if (!session) {
+        return reply.code(401).send({ error: 'Invalid or expired session' });
+      }
+
+      const allowedUsers = process.env.REVIEWMESH_ALLOWED_GITHUB_USERS?.split(',')
+        .map((username) => username.trim().toLowerCase())
+        .filter(Boolean);
+      if (allowedUsers?.length) {
+        const user = await UserModel.findById(session.userId).select('username').lean();
+        if (!user || !allowedUsers.includes(user.username.toLowerCase())) {
+          return reply.code(403).send({ error: 'Your GitHub account is outside this workspace' });
+        }
+      }
+    });
+
+    registerRepoRoutes(workspace);
+    if (options.runDeps) registerRunRoutes(workspace, options.runDeps);
+    registerFindingRoutes(workspace);
+    registerAnalyticsRoutes(workspace);
+    done();
+  });
 
   return app;
 }

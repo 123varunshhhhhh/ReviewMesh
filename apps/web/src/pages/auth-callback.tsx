@@ -18,7 +18,9 @@ export function AuthCallbackPage() {
 
     if (!code) {
       setError('No authorization code received');
-      setTimeout(() => navigate('/'), 2000);
+      setTimeout(() => {
+        navigate('/');
+      }, 2000);
       return;
     }
 
@@ -32,12 +34,12 @@ export function AuthCallbackPage() {
         // Redirect to home immediately (no flash of success message)
         navigate('/', { replace: true });
       })
-      .catch(async (err) => {
+      .catch(async (err: unknown) => {
         console.error('Auth callback failed:', err);
-        
+
         // Wait a tiny bit to allow other parallel requests to complete
-        await new Promise(resolve => setTimeout(resolve, 100));
-        
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
         // Check if already authenticated (might have succeeded in a parallel request)
         const token = useAuthStore.getState().token;
         if (token) {
@@ -46,10 +48,12 @@ export function AuthCallbackPage() {
           navigate('/', { replace: true });
           return;
         }
-        
+
         // Only show error if truly not authenticated after 100ms delay
         setError('Authentication failed. Please try again.');
-        setTimeout(() => navigate('/'), 3000);
+        setTimeout(() => {
+          navigate('/');
+        }, 3000);
       });
   }, [searchParams, setAuth, navigate, isProcessing]);
 

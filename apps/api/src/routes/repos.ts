@@ -1,28 +1,109 @@
-import { RepositoryModel, type RepositorySettings } from '@reviewmesh/shared';
+import {
+  RepositoryModel,
+  type RepositorySettings,
+  type Severity,
+  ReviewRunModel,
+  FindingModel,
+} from '@reviewmesh/shared';
 import type { AppFastifyInstance } from '../app.js';
 
 export function registerRepoRoutes(app: AppFastifyInstance): void {
-  // List all repositories
+  // List all repositories with stats
   app.get('/api/repos', async (request, reply) => {
     try {
       const repos = await RepositoryModel.find()
-        .select('githubRepoId owner name fullName defaultBranch settings lastIndexedSha createdAt updatedAt')
+        .select(
+          'githubRepoId owner name fullName defaultBranch settings lastIndexedSha createdAt updatedAt',
+        )
         .sort({ updatedAt: -1 })
         .lean();
 
+      // Fetch stats for each repository
+      const reposWithStats = await Promise.all(
+        repos.map(async (r) => {
+          const [runStats, lastRun, findingStats] = await Promise.all([
+            ReviewRunModel.aggregate<{
+              totalRuns: number;
+              avgDurationMs: number | null;
+              totalTokens: number;
+              totalCost: number;
+            }>([
+              { $match: { repositoryId: r._id } },
+              {
+                $group: {
+                  _id: null,
+                  totalRuns: { $sum: 1 },
+                  avgDurationMs: { $avg: '$durationMs' },
+                  totalTokens: { $sum: '$totalTokens' },
+                  totalCost: { $sum: '$estimatedCostUsd' },
+                },
+              },
+            ]),
+            ReviewRunModel.findOne({ repositoryId: r._id })
+              .sort({ createdAt: -1 })
+              .select('createdAt status')
+              .lean(),
+            FindingModel.aggregate<{ _id: Severity; count: number }>([
+              { $match: { repositoryId: r._id } },
+              {
+                $group: {
+                  _id: '$severity',
+                  count: { $sum: 1 },
+                },
+              },
+            ]),
+          ]);
+
+          const stats = runStats[0] || {
+            totalRuns: 0,
+            avgDurationMs: 0,
+            totalTokens: 0,
+            totalCost: 0,
+          };
+
+          const findingCounts = {
+            critical: 0,
+            high: 0,
+            medium: 0,
+            low: 0,
+            info: 0,
+          };
+          findingStats.forEach((f) => {
+            findingCounts[f._id] = f.count;
+          });
+
+          return {
+            id: r._id.toString(),
+            githubRepoId: r.githubRepoId,
+            owner: r.owner,
+            name: r.name,
+            fullName: r.fullName,
+            defaultBranch: r.defaultBranch,
+            settings: r.settings,
+            lastIndexedSha: r.lastIndexedSha,
+            createdAt: r.createdAt,
+            updatedAt: r.updatedAt,
+            stats: {
+              totalRuns: stats.totalRuns,
+              avgDurationMs: Math.round(stats.avgDurationMs ?? 0),
+              totalTokens: stats.totalTokens,
+              totalCost: stats.totalCost,
+              lastRunAt: lastRun?.createdAt,
+              lastRunStatus: lastRun?.status,
+              findingCounts,
+              totalFindings:
+                findingCounts.critical +
+                findingCounts.high +
+                findingCounts.medium +
+                findingCounts.low +
+                findingCounts.info,
+            },
+          };
+        }),
+      );
+
       void reply.send({
-        repositories: repos.map((r) => ({
-          id: r._id.toString(),
-          githubRepoId: r.githubRepoId,
-          owner: r.owner,
-          name: r.name,
-          fullName: r.fullName,
-          defaultBranch: r.defaultBranch,
-          settings: r.settings,
-          lastIndexedSha: r.lastIndexedSha,
-          createdAt: r.createdAt,
-          updatedAt: r.updatedAt,
-        })),
+        repositories: reposWithStats,
       });
     } catch (error) {
       request.log.error({ err: error }, 'Failed to list repositories');
@@ -69,7 +150,7 @@ export function registerRepoRoutes(app: AppFastifyInstance): void {
 
         const repo = await RepositoryModel.findByIdAndUpdate(
           request.params.id,
-          { $set: { 'settings': { ...updates } } },
+          { $set: { settings: { ...updates } } },
           { new: true, runValidators: true },
         ).lean();
 
@@ -93,7 +174,10 @@ export function registerRepoRoutes(app: AppFastifyInstance): void {
           },
         });
       } catch (error) {
-        request.log.error({ err: error, id: request.params.id }, 'Failed to update repository settings');
+        request.log.error(
+          { err: error, id: request.params.id },
+          'Failed to update repository settings',
+        );
         void reply.code(500).send({ error: 'Failed to update repository settings' });
       }
     },

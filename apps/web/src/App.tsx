@@ -1,122 +1,103 @@
-import { useEffect } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Link, Outlet, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { GitFork } from 'lucide-react';
 import { useAuthStore } from './lib/auth-store';
 import { authAPI } from './lib/api-client';
 import { NavShell } from './components/nav-shell';
-import { Button } from './components/ui/button';
+import { buttonVariants } from './components/ui/button';
 import { HomePage } from './pages/home';
 import { ReposPage } from './pages/repos';
+import { RunsPage } from './pages/runs';
 import { ReviewDetailPage } from './pages/review-detail';
 import { FindingsPage } from './pages/findings';
-import { AnalyticsPage } from './pages/analytics';
-import { AuthCallbackPage } from './pages/auth-callback';
-import { Github } from 'lucide-react';
 
-function App() {
-  const { setUser, setLoading, isAuthenticated, isLoading, token } = useAuthStore();
+import { AuthCallbackPage } from './pages/auth-callback';
+
+const AnalyticsPage = lazy(() =>
+  import('./pages/analytics').then(({ AnalyticsPage }) => ({ default: AnalyticsPage })),
+);
+
+function RequireSignIn() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  if (isAuthenticated) return <Outlet />;
+
+  const signInUrl = authAPI.getGitHubAuthUrl();
+  return (
+    <section className="space-y-5 py-12 text-center">
+      <h1 className="text-3xl font-bold">Sign in to ReviewMesh</h1>
+      <p>Connect your GitHub account to open your review workspace.</p>
+      {signInUrl ? (
+        <a href={signInUrl} className={buttonVariants()}>
+          <GitFork size={18} /> Sign in with GitHub
+        </a>
+      ) : (
+        <p role="status">GitHub sign-in is unavailable. Configure the OAuth client to connect.</p>
+      )}
+    </section>
+  );
+}
+
+export default function App() {
+  const { setUser, setLoading, isLoading, token } = useAuthStore();
 
   useEffect(() => {
-    // Only check auth if we have a token
     if (!token) {
       setLoading(false);
       return;
     }
 
-    // Check authentication status on mount
+    let active = true;
     authAPI
       .me()
-      .then((data) => setUser(data.user))
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
+      .then(({ user }) => {
+        if (active) setUser(user);
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [setUser, setLoading, token]);
-
-  // Show loading spinner while checking auth
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center space-y-4">
-          <div className="animate-spin h-12 w-12 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
-          <p className="text-lg text-neutral-600">Loading ReviewMesh...</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <Routes>
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
       <Route
-        path="/*"
         element={
-          <NavShell>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route
-                path="/repos"
-                element={
-                  isAuthenticated ? (
-                    <ReposPage />
-                  ) : (
-                    <div className="text-center py-16 space-y-4">
-                      <p className="text-xl text-neutral-600">Please sign in to view repositories</p>
-                      <Button onClick={() => (window.location.href = authAPI.getGitHubAuthUrl())}>
-                        Sign in with GitHub
-                      </Button>
-                    </div>
-                  )
-                }
-              />
-              <Route
-                path="/runs/:runId"
-                element={
-                  isAuthenticated ? (
-                    <ReviewDetailPage />
-                  ) : (
-                    <div className="text-center py-16 space-y-4">
-                      <p className="text-xl text-neutral-600">Please sign in to view review details</p>
-                      <Button onClick={() => (window.location.href = authAPI.getGitHubAuthUrl())}>
-                        Sign in with GitHub
-                      </Button>
-                    </div>
-                  )
-                }
-              />
-              <Route
-                path="/findings"
-                element={
-                  isAuthenticated ? (
-                    <FindingsPage />
-                  ) : (
-                    <div className="text-center py-16 space-y-4">
-                      <p className="text-xl text-neutral-600">Please sign in to view findings</p>
-                      <Button onClick={() => (window.location.href = authAPI.getGitHubAuthUrl())}>
-                        Sign in with GitHub
-                      </Button>
-                    </div>
-                  )
-                }
-              />
-              <Route
-                path="/analytics"
-                element={
-                  isAuthenticated ? (
-                    <AnalyticsPage />
-                  ) : (
-                    <div className="text-center py-16 space-y-4">
-                      <p className="text-xl text-neutral-600">Please sign in to view analytics</p>
-                      <Button onClick={() => (window.location.href = authAPI.getGitHubAuthUrl())}>
-                        Sign in with GitHub
-                      </Button>
-                    </div>
-                  )
-                }
-              />
-            </Routes>
-          </NavShell>
+          <NavShell>{isLoading ? <p role="status">Loading workspace…</p> : <Outlet />}</NavShell>
         }
-      />
+      >
+        <Route index element={<HomePage />} />
+        <Route element={<RequireSignIn />}>
+          <Route path="repos" element={<ReposPage />} />
+          <Route path="runs" element={<RunsPage />} />
+          <Route path="runs/:runId" element={<ReviewDetailPage />} />
+          <Route path="findings" element={<FindingsPage />} />
+          <Route
+            path="analytics"
+            element={
+              <Suspense fallback={<p role="status">Loading analytics…</p>}>
+                <AnalyticsPage />
+              </Suspense>
+            }
+          />
+        </Route>
+        <Route
+          path="*"
+          element={
+            <section className="space-y-4">
+              <h1 className="text-3xl">Page not found</h1>
+              <Link to="/" className={buttonVariants()}>
+                Go home
+              </Link>
+            </section>
+          }
+        />
+      </Route>
     </Routes>
   );
 }
-
-export default App;

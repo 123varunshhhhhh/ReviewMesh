@@ -3,16 +3,19 @@
 ## 🚀 Right Now - 3 Steps to See Your App
 
 ### Step 1: Open Your Browser
+
 ```
 http://localhost:5173
 ```
 
 ### Step 2: Sign In with GitHub
+
 1. Click the purple **"Sign in with GitHub"** button
 2. Authorize the app on GitHub
 3. You'll be redirected back to the dashboard
 
 ### Step 3: Explore the Dashboard
+
 - Click through all the pages in the sidebar
 - You'll see empty states (normal - no data yet!)
 
@@ -21,9 +24,11 @@ http://localhost:5173
 ## ⚡ Want to See It With Data? (2 Options)
 
 ### Option A: Mock Data Demo (5 minutes)
+
 **Just tell me: "Add mock data"**
 
 I'll instantly add:
+
 - 4 sample repositories
 - 15 review runs
 - 30 findings (bugs, security issues, etc.)
@@ -32,7 +37,9 @@ I'll instantly add:
 Then refresh your browser and explore everything!
 
 ### Option B: Real GitHub Reviews (30 minutes)
+
 Follow the detailed steps in `DEMO-GUIDE.md` to:
+
 1. Create a GitHub App
 2. Set up webhooks
 3. Install on your repos
@@ -43,6 +50,7 @@ Follow the detailed steps in `DEMO-GUIDE.md` to:
 ## 🎯 What You Should See Now
 
 ### Landing Page (Not Logged In):
+
 ```
 ┌─────────────────────────────────────┐
 │   ReviewMesh Logo                   │
@@ -55,6 +63,7 @@ Follow the detailed steps in `DEMO-GUIDE.md` to:
 ```
 
 ### Dashboard (After Login):
+
 ```
 ┌─────────────────────────────────────────────┐
 │ ☰  ReviewMesh          👤 YourUsername  ⏷  │
@@ -71,6 +80,7 @@ Follow the detailed steps in `DEMO-GUIDE.md` to:
 ```
 
 ### Repositories Page:
+
 ```
 ┌────────────────────────────────────────┐
 │  Repositories                          │
@@ -89,6 +99,7 @@ Follow the detailed steps in `DEMO-GUIDE.md` to:
 ## ✅ What's Working vs What's Empty
 
 ### ✅ Working Right Now:
+
 - Authentication (login/logout)
 - Navigation between pages
 - API endpoints responding
@@ -97,6 +108,7 @@ Follow the detailed steps in `DEMO-GUIDE.md` to:
 - UI rendering properly
 
 ### 📦 Empty (But Ready):
+
 - No repositories configured
 - No review runs executed
 - No findings to display
@@ -107,19 +119,25 @@ Follow the detailed steps in `DEMO-GUIDE.md` to:
 ## 🤔 What Should I Do?
 
 ### If You Want Quick Demo:
+
 Say: **"Add mock data for demo"**
+
 - I'll populate everything
 - You can explore the full UI
 - Takes 2 minutes
 
 ### If You Want Real Reviews:
+
 Say: **"Help me set up GitHub App"**
+
 - I'll guide you step-by-step
 - Takes 20-30 minutes
 - You'll get real PR reviews
 
 ### If You're Happy Just Testing:
+
 You're done! Everything works.
+
 - Try logging in/out
 - Navigate around
 - When ready for data, just ask
@@ -129,16 +147,19 @@ You're done! Everything works.
 ## 🐛 Any Issues?
 
 ### Auth not working?
+
 - Check both terminals are running
 - Refresh the page
 - Clear browser cache
 
 ### Can't see logout button?
+
 - Look top right corner
 - It says "Sign Out" (white button)
 - Click your username dropdown
 
 ### API errors?
+
 ```powershell
 # Check Docker containers:
 docker ps
@@ -171,6 +192,7 @@ ReviewMesh/
 All you need now is **data** to display.
 
 **Choose your adventure:**
+
 1. 🎭 Mock data for instant demo
 2. 🔧 GitHub App for real reviews
 3. 🧪 Keep testing as-is
@@ -180,6 +202,7 @@ Just tell me what you want to do next! 🚀
 ---
 
 **Quick Links:**
+
 - 🌐 App: http://localhost:5173
 - 🔧 API: http://localhost:4000
 - 📖 Full Guide: DEMO-GUIDE.md

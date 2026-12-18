@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/empty-state';
 import { FileSearch } from 'lucide-react';
 
 export function FindingsPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['findings'],
     queryFn: () => findingsAPI.list({ limit: 100 }),
   });
@@ -15,6 +15,8 @@ export function FindingsPage() {
   if (isLoading) {
     return <div className="text-center py-16">Loading findings...</div>;
   }
+
+  if (error && !data) return <p role="alert">Could not load findings. {error.message}</p>;
 
   const findings = data?.findings || [];
 
@@ -52,9 +54,7 @@ export function FindingsPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      {finding.verified && (
-                        <Badge variant="success">✅ Verified</Badge>
-                      )}
+                      {finding.verified && <Badge variant="success">✅ Verified</Badge>}
                       <Badge variant="outline">{Math.round(finding.confidence * 100)}%</Badge>
                     </div>
                   </div>

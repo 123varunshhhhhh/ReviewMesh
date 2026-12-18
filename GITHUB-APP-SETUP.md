@@ -3,6 +3,7 @@
 ## 📋 Prerequisites Checklist
 
 Before we start, make sure you have:
+
 - ✅ GitHub account
 - ✅ ReviewMesh running locally (http://localhost:5173)
 - ✅ Docker containers running (MongoDB + Redis)
@@ -23,19 +24,23 @@ This will open the "Register new GitHub App" page.
 ### Step 2: Fill in Basic Information
 
 **GitHub App Name**:
+
 ```
 ReviewMesh-Dev-YourGitHubUsername
 ```
+
 (Replace `YourGitHubUsername` with your actual username to make it unique)
 
 Example: If your username is `varun123`, use: `ReviewMesh-Dev-varun123`
 
 **Description** (optional):
+
 ```
 AI-powered code review system that analyzes pull requests and provides automated feedback.
 ```
 
 **Homepage URL**:
+
 ```
 http://localhost:5173
 ```
@@ -45,6 +50,7 @@ http://localhost:5173
 ### Step 3: Callback URL (Important!)
 
 **Callback URL**:
+
 ```
 http://localhost:5173/auth/callback
 ```
@@ -56,6 +62,7 @@ http://localhost:5173/auth/callback
 ### Step 4: Setup URL (Optional - Skip for Now)
 
 Leave this **empty** or put:
+
 ```
 http://localhost:5173
 ```
@@ -65,10 +72,13 @@ http://localhost:5173
 ### Step 5: Webhook Configuration
 
 #### Webhook Active:
+
 ✅ **Check this box** (make sure it's enabled)
 
 #### Webhook URL:
+
 **IMPORTANT**: We'll set this up with smee.io in Part 2. For now, put a placeholder:
+
 ```
 https://smee.io/placeholder
 ```
@@ -76,6 +86,7 @@ https://smee.io/placeholder
 We'll update this in a few minutes!
 
 #### Webhook Secret:
+
 Generate a random secret. Run this in PowerShell:
 
 ```powershell
@@ -96,14 +107,15 @@ Scroll down to **"Permissions"** section.
 
 #### Repository permissions (select these):
 
-| Permission | Access Level |
-|------------|--------------|
-| **Contents** | Read-only |
-| **Issues** | Read & write |
-| **Metadata** | Read-only (auto-selected) |
-| **Pull requests** | Read & write |
+| Permission        | Access Level              |
+| ----------------- | ------------------------- |
+| **Contents**      | Read-only                 |
+| **Issues**        | Read & write              |
+| **Metadata**      | Read-only (auto-selected) |
+| **Pull requests** | Read & write              |
 
 #### How to set:
+
 1. Find "Contents" → Click dropdown → Select **"Read-only"**
 2. Find "Issues" → Click dropdown → Select **"Read & write"**
 3. Find "Pull requests" → Click dropdown → Select **"Read & write"**
@@ -116,6 +128,7 @@ Scroll down to **"Permissions"** section.
 Scroll down to **"Subscribe to events"** section.
 
 Check these boxes:
+
 - ✅ **Pull request**
 - ✅ **Pull request review**
 - ✅ **Pull request review comment**
@@ -126,6 +139,7 @@ Check these boxes:
 ### Step 8: Where Can This App Be Installed?
 
 Select:
+
 - 🔘 **Only on this account**
 
 (This keeps it private to your GitHub account)
@@ -135,6 +149,7 @@ Select:
 ### Step 9: Create the App!
 
 Scroll to the bottom and click:
+
 ```
 Create GitHub App
 ```
@@ -150,6 +165,7 @@ After creating the app, you'll be on the app's settings page.
 ### Step 1: Copy App ID
 
 At the top of the page, you'll see:
+
 ```
 App ID: 123456
 ```
@@ -167,12 +183,14 @@ Scroll down to **"Private keys"** section.
 3. The file will be named something like: `reviewmesh-dev-varun123.2024-12-15.private-key.pem`
 
 **Move this file** to your ReviewMesh folder:
+
 ```powershell
 # Run this from your ReviewMesh folder:
 Move-Item ~/Downloads/reviewmesh-*.pem ./github-app-private-key.pem
 ```
 
 Or manually:
+
 1. Open Downloads folder
 2. Find the `.pem` file
 3. Copy it to `C:\Users\Varun\OneDrive\Desktop\ReviewMesh\`
@@ -185,10 +203,12 @@ Or manually:
 Scroll down to find:
 
 **Client ID**: (looks like `Iv1.1234567890abcdef`)
+
 - You might already have this if you created an OAuth app earlier
 - If different from your current one, copy it
 
 **Client Secret**:
+
 - If you don't have one, click **"Generate a new client secret"**
 - Copy the secret immediately (you can't see it again!)
 
@@ -245,6 +265,7 @@ smee -u https://smee.io/YOUR_CHANNEL_ID -t http://localhost:4000/webhooks/github
 (Replace `YOUR_CHANNEL_ID` with your actual smee URL)
 
 You should see:
+
 ```
 Forwarding https://smee.io/abc123xyz → http://localhost:4000/webhooks/github
 Connected
@@ -278,6 +299,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
 **Replace these values**:
+
 - `123456` → Your actual App ID
 - `your_webhook_secret_here` → The webhook secret you generated
 - `your_gemini_api_key_here` → Your Gemini API key (optional for now)
@@ -347,9 +369,11 @@ You'll see your GitHub account. Click **"Install"**.
 Choose one of:
 
 **Option A: All repositories** (easiest for testing)
+
 - ⚠️ ReviewMesh will monitor ALL your repos
 
 **Option B: Only select repositories** (recommended)
+
 - Select a test repository (preferably one with pull requests)
 - You can add more later
 
@@ -360,6 +384,7 @@ Click **"Install"**
 ### Step 4: Verify Installation
 
 After installation, you should see:
+
 - ✅ App installed on your account
 - ✅ Webhook events will start flowing
 
@@ -374,6 +399,7 @@ Let's make sure everything works!
 ### Test 1: Check Webhook Connection
 
 In your smee-client terminal, you should see:
+
 ```
 Connected
 ```
@@ -394,6 +420,7 @@ Connected
 ### Test 3: Watch the Magic!
 
 **What should happen:**
+
 1. GitHub sends webhook to smee.io
 2. smee.io forwards to your local API
 3. ReviewMesh receives webhook
@@ -403,6 +430,7 @@ Connected
 7. Results appear in your dashboard!
 
 **Check your terminals:**
+
 - **smee-client**: Should show webhook delivery
 - **API server**: Should show logs like:
   ```
@@ -411,6 +439,7 @@ Connected
   ```
 
 **Check your dashboard:**
+
 - Go to http://localhost:5173
 - Navigate to **"Review Runs"** page
 - You should see a new review in progress!
@@ -437,12 +466,15 @@ After completing all steps, verify:
 ## 🐛 Troubleshooting
 
 ### "GitHub App not found" (404)
+
 **Problem**: The app doesn't exist yet.
 **Solution**: Complete Part 1 to create it.
 
 ### "Private key not found"
+
 **Problem**: The `.pem` file isn't in the right location.
-**Solution**: 
+**Solution**:
+
 ```powershell
 # Check if file exists:
 Test-Path ./github-app-private-key.pem
@@ -455,8 +487,10 @@ Move-Item ~/Downloads/reviewmesh-*.pem ./github-app-private-key.pem
 ```
 
 ### "smee-client: command not found"
+
 **Problem**: Not installed or PATH issue.
 **Solution**:
+
 ```powershell
 # Install globally:
 npm install -g smee-client
@@ -468,24 +502,30 @@ smee --version
 ```
 
 ### "Webhook not received"
+
 **Problem**: smee.io not forwarding, or URL mismatch.
 **Solution**:
+
 1. Check smee-client is running
 2. Verify webhook URL in GitHub App settings matches smee.io URL
 3. Check API server is running on port 4000
 4. Try redelivering webhook from GitHub App settings → "Advanced" → "Recent Deliveries" → "Redeliver"
 
 ### "API Server Crashes"
+
 **Problem**: Missing environment variables or private key.
 **Solution**:
+
 1. Check `.env` has all required fields
 2. Verify `github-app-private-key.pem` exists
 3. Check API logs for specific error
 4. Restart API server
 
 ### "No Reviews Appearing"
+
 **Problem**: Webhook delivered but job not processing.
 **Solution**:
+
 1. Check API logs for errors
 2. Verify BullMQ workers are running
 3. Check Redis connection
@@ -497,15 +537,18 @@ smee --version
 ## 📚 Summary
 
 **You will need 3 terminals running**:
+
 1. **Terminal 1**: API server (`cd apps/api && pnpm dev`)
 2. **Terminal 2**: Web frontend (`cd apps/web && pnpm dev`)
 3. **Terminal 3**: smee webhook forwarder (`smee -u <your-url> -t http://localhost:4000/webhooks/github`)
 
 **Key Files**:
+
 - `.env` - All secrets and configuration
 - `github-app-private-key.pem` - GitHub App authentication
 
 **Key URLs**:
+
 - GitHub App: https://github.com/settings/apps
 - smee.io: https://smee.io/
 - Dashboard: http://localhost:5173
@@ -516,6 +559,7 @@ smee --version
 ## 🎉 What's Next?
 
 Once everything is working:
+
 1. Create more pull requests to test
 2. Explore the dashboard to see findings
 3. Configure agent settings

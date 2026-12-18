@@ -23,17 +23,20 @@ Go to: https://github.com/settings/apps/new
 **Write down the secret**: `_________________________________`
 
 ### Permissions:
+
 - [ ] **Contents**: Read-only
 - [ ] **Issues**: Read & write
 - [ ] **Pull requests**: Read & write
 - [ ] **Metadata**: Read-only (auto)
 
 ### Events:
+
 - [ ] ✅ Pull request
 - [ ] ✅ Pull request review
 - [ ] ✅ Pull request review comment
 
 ### Installation:
+
 - [ ] 🔘 Only on this account
 
 - [ ] **Click "Create GitHub App"**
@@ -68,12 +71,14 @@ Test-Path ./github-app-private-key.pem
 - [ ] **Copy smee URL**: `_________________________________`
 
 ### Update GitHub App:
+
 - [ ] Go to https://github.com/settings/apps
 - [ ] Click your app → Edit
 - [ ] Update "Webhook URL" with your smee.io URL
 - [ ] Save changes
 
 ### Install smee-client:
+
 ```powershell
 npm install -g smee-client
 ```
@@ -81,6 +86,7 @@ npm install -g smee-client
 - [ ] smee-client installed
 
 ### Start forwarder (keep this terminal open!):
+
 ```powershell
 smee -u YOUR_SMEE_URL -t http://localhost:4000/webhooks/github
 ```
@@ -113,6 +119,7 @@ GITHUB_WEBHOOK_SECRET=your_webhook_secret_here
 ## 🔄 Part 5: Restart Servers
 
 API Server terminal:
+
 ```powershell
 # Press Ctrl+C, then:
 cd apps/api
@@ -139,6 +146,7 @@ pnpm dev
 ## 🧪 Part 7: Test
 
 ### Create Test PR:
+
 ```bash
 git checkout -b test-reviewmesh
 echo "// Test" >> README.md
@@ -150,6 +158,7 @@ git push origin test-reviewmesh
 Then create PR on GitHub.
 
 ### Verify:
+
 - [ ] smee-client shows webhook received
 - [ ] API logs show "Received webhook: pull_request.opened"
 - [ ] API logs show "Queued review job"
@@ -160,20 +169,24 @@ Then create PR on GitHub.
 ## ✅ Final Check
 
 **3 Terminals Running**:
+
 1. [ ] API server (apps/api)
 2. [ ] Web frontend (apps/web)
 3. [ ] smee webhook forwarder
 
 **Files Created**:
+
 - [ ] `.env` has GitHub App config
 - [ ] `github-app-private-key.pem` exists
 
 **Services Running**:
+
 - [ ] MongoDB container
 - [ ] Redis container
 - [ ] Docker available
 
 **GitHub**:
+
 - [ ] App created
 - [ ] App installed on repo(s)
 - [ ] Webhooks configured

@@ -1,5 +1,5 @@
 import type { Severity } from '@reviewmesh/shared';
-import { useAuthStore } from './auth-store';
+import { useAuthStore } from './auth-store.js';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -17,28 +17,34 @@ async function fetchAPI<T>(endpoint: string, options?: RequestInit): Promise<T> 
   const url = `${API_BASE}${endpoint}`;
   const token = useAuthStore.getState().token;
 
+  const headers = new Headers(options?.headers);
+  if (options?.body && !headers.has('Content-Type'))
+    headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
   const response = await fetch(url, {
     ...options,
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options?.headers,
-    },
+    headers,
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: response.statusText }));
-    throw new APIError(response.status, error.message || 'Request failed');
+    const body = (await response.json().catch(() => null)) as {
+      message?: string;
+      error?: string;
+    } | null;
+    throw new APIError(
+      response.status,
+      body?.message || body?.error || response.statusText || 'Request failed',
+    );
   }
 
-  return response.json();
+  return (await response.json()) as T;
 }
 
 // Auth API
 export const authAPI = {
   me: () => fetchAPI<{ user: GitHubUser }>('/auth/session'),
-  logout: () => fetchAPI<void>('/auth/logout', { method: 'POST' }),
+  logout: () => fetchAPI<{ success: boolean }>('/auth/logout', { method: 'POST' }),
   githubLogin: (code: string) =>
     fetchAPI<{ token: string; user: GitHubUser }>('/auth/github', {
       method: 'POST',
@@ -46,11 +52,11 @@ export const authAPI = {
     }),
   getGitHubAuthUrl: () => {
     const clientId = import.meta.env.VITE_GITHUB_CLIENT_ID;
-    const redirectUri = import.meta.env.VITE_GITHUB_REDIRECT_URI || 'http://localhost:5173/auth/callback';
-    
+    const redirectUri =
+      import.meta.env.VITE_GITHUB_REDIRECT_URI || 'http://localhost:5173/auth/callback';
+
     if (!clientId) {
-      console.error('VITE_GITHUB_CLIENT_ID not set in environment');
-      return '#';
+      return null;
     }
 
     const params = new URLSearchParams({
@@ -76,15 +82,24 @@ export const reposAPI = {
 
 // Runs API
 export const runsAPI = {
-  list: (params?: { repoId?: string; status?: string; limit?: number }) => {
+  list: (params?: { repoId?: string; status?: string; limit?: number; offset?: number }) => {
     const query = new URLSearchParams();
-    if (params?.repoId) query.set('repoId', params.repoId);
+    if (params?.repoId) query.set('repositoryId', params.repoId);
     if (params?.status) query.set('status', params.status);
     if (params?.limit) query.set('limit', params.limit.toString());
-    return fetchAPI<{ runs: ReviewRun[]; total: number }>(`/runs?${query}`);
+    if (params?.offset) query.set('offset', params.offset.toString());
+    return fetchAPI<{ runs: ReviewRun[]; total: number }>(`/runs?${query.toString()}`);
   },
-  get: (runId: string) => fetchAPI<{ run: ReviewRunDetail }>(`/runs/${runId}`),
-  retry: (runId: string) => fetchAPI<{ success: boolean }>(`/runs/${runId}/retry`, { method: 'POST' }),
+  get: async (runId: string): Promise<ReviewRunDetail> => {
+    const { run, findings, steps } = await fetchAPI<{
+      run: Omit<ReviewRunDetail, 'findings' | 'steps'>;
+      findings: Finding[];
+      steps: AgentStep[];
+    }>(`/runs/${runId}`);
+    return { ...run, findings, steps };
+  },
+  retry: (runId: string) =>
+    fetchAPI<{ success: boolean }>(`/runs/${runId}/retry`, { method: 'POST' }),
   fix: (runId: string) => fetchAPI<{ success: boolean }>(`/runs/${runId}/fix`, { method: 'POST' }),
 };
 
@@ -98,12 +113,12 @@ export const findingsAPI = {
     limit?: number;
   }) => {
     const query = new URLSearchParams();
-    if (params?.repoId) query.set('repoId', params.repoId);
+    if (params?.repoId) query.set('repositoryId', params.repoId);
     if (params?.severity) query.set('severity', params.severity);
     if (params?.agent) query.set('agent', params.agent);
     if (params?.verified !== undefined) query.set('verified', params.verified.toString());
     if (params?.limit) query.set('limit', params.limit.toString());
-    return fetchAPI<{ findings: Finding[]; total: number }>(`/findings?${query}`);
+    return fetchAPI<{ findings: Finding[]; total: number }>(`/findings?${query.toString()}`);
   },
 };
 
@@ -128,10 +143,17 @@ export interface Repository {
   fullName: string;
   defaultBranch: string;
   settings: RepositorySettings;
+  createdAt: string;
+  updatedAt: string;
   stats?: {
     totalRuns: number;
     lastRunAt?: string;
+    lastRunStatus?: string;
     avgDurationMs?: number;
+    totalTokens?: number;
+    totalCost?: number;
+    findingCounts: Record<Severity, number>;
+    totalFindings: number;
   };
 }
 
@@ -144,7 +166,13 @@ export interface RepositorySettings {
 
 export interface ReviewRun {
   id: string;
-  repositoryId: string;
+  traceId: string;
+  repository?: {
+    id: string;
+    owner: string;
+    name: string;
+    fullName: string;
+  };
   prNumber: number;
   prTitle?: string;
   prAuthor?: string;
@@ -153,12 +181,15 @@ export interface ReviewRun {
   summary?: string;
   severityCounts?: Record<Severity, number>;
   totalTokens?: number;
+  estimatedCostUsd?: number;
   durationMs?: number;
+  error?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface ReviewRunDetail extends ReviewRun {
+  pullRequest?: { title: string; url: string } | null;
   plan?: {
     summary: string;
     riskLevel: 'high' | 'medium' | 'low';

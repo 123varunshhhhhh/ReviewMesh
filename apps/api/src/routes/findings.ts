@@ -51,9 +51,19 @@ export function registerFindingRoutes(app: AppFastifyInstance): void {
 
       void reply.send({
         findings: findings.map((f) => {
-          const repo = f.repositoryId as unknown as { _id: unknown; owner: string; name: string; fullName: string } | null;
-          const run = f.runId as unknown as { _id: unknown; traceId: string; prNumber: number; status: string } | null;
-          
+          const repo = f.repositoryId as unknown as {
+            _id: unknown;
+            owner: string;
+            name: string;
+            fullName: string;
+          } | null;
+          const run = f.runId as unknown as {
+            _id: unknown;
+            traceId: string;
+            prNumber: number;
+            status: string;
+          } | null;
+
           return {
             id: f._id.toString(),
             repository: repo
@@ -112,8 +122,18 @@ export function registerFindingRoutes(app: AppFastifyInstance): void {
         return;
       }
 
-      const repo = finding.repositoryId as unknown as { _id: unknown; owner: string; name: string; fullName: string } | null;
-      const run = finding.runId as unknown as { _id: unknown; traceId: string; prNumber: number; status: string } | null;
+      const repo = finding.repositoryId as unknown as {
+        _id: unknown;
+        owner: string;
+        name: string;
+        fullName: string;
+      } | null;
+      const run = finding.runId as unknown as {
+        _id: unknown;
+        traceId: string;
+        prNumber: number;
+        status: string;
+      } | null;
 
       void reply.send({
         finding: {

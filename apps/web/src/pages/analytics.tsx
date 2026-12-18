@@ -2,12 +2,25 @@ import { useQuery } from '@tanstack/react-query';
 import { analyticsAPI } from '@/lib/api-client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatNumber, formatPercent, formatDuration } from '@/lib/utils';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+} from 'recharts';
 
 const COLORS = ['#E11900', '#FFC043', '#06C167', '#0066CC', '#9333EA'];
 
 export function AnalyticsPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['analytics'],
     queryFn: () => analyticsAPI.overview(),
   });
@@ -16,13 +29,13 @@ export function AnalyticsPage() {
     return <div className="text-center py-16">Loading analytics...</div>;
   }
 
+  if (error && !data) return <p role="alert">Could not load analytics. {error.message}</p>;
+
   if (!data) {
     return <div className="text-center py-16">No analytics data available</div>;
   }
 
-  const verificationRate = data.totalFindings > 0
-    ? data.verifiedFindings / data.totalFindings
-    : 0;
+  const verificationRate = data.totalFindings > 0 ? data.verifiedFindings / data.totalFindings : 0;
 
   const severityData = Object.entries(data.findingsBySeverity).map(([name, value]) => ({
     name: name.charAt(0).toUpperCase() + name.slice(1),
@@ -65,7 +78,9 @@ export function AnalyticsPage() {
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-neutral-600">Verification Rate</CardTitle>
+            <CardTitle className="text-sm font-medium text-neutral-600">
+              Verification Rate
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold">{formatPercent(verificationRate)}</p>
@@ -131,7 +146,7 @@ export function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        {data.timeSeriesData && data.timeSeriesData.length > 0 && (
+        {data.timeSeriesData.length > 0 && (
           <Card className="md:col-span-2">
             <CardHeader>
               <CardTitle>Review Activity Over Time</CardTitle>
